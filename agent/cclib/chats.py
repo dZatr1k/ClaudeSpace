@@ -15,10 +15,12 @@ from datetime import datetime
 from . import paths
 from .paths import safe_open
 
-INDEX_VERSION = 3          # same layout as ccdata INDEX_VERSION 3 (+ extra keys), own file under ~/.cache/claudespace
+INDEX_VERSION = 4          # ccdata layout (its v3) + extra keys, own file under ~/.cache/claudespace; 4: pasted prompts
 HEAD_BYTES = 1 << 20
 TAIL_BYTES = 1 << 20
 NOISE = re.compile(r'^(<|Caveat:|\[Request interrupted)')
+# Claude Code wraps pasted text in the prompt: <pasted_content id="ab12">...</pasted_content id="ab12">
+PASTED = re.compile(r'</?pasted_content\b[^>]*>')
 WRITE_EVERY = 45.0         # the index file is a cache for the next start: a running chat changes it every few seconds
 _lock = threading.RLock()
 _mem = {'chats': None, 'dirty': False, 'written': 0.0}   # in-memory index between polls (agent is long-lived)
@@ -52,7 +54,9 @@ def user_prompt(o):
                 texts.append(x.get('text') or '')
     for t in texts:
         t = t.strip()
-        if t and not NOISE.match(t):
+        pasted = t.startswith('<pasted_content')       # a paste is typed by a human, whatever it starts with
+        t = PASTED.sub('', t).strip()
+        if t and (pasted or not NOISE.match(t)):
             return t
     return ''
 

@@ -97,6 +97,7 @@ class DenyListTest(unittest.TestCase):
                      ('new_session', {'cwd': self.fh.alpha, 'name': 'sec'}),
                      ('session_preview', {'session': 'sec'}), ('kill_session', {'session': 'sec'}),
                      ('winfs_status', {}), ('pc_tunnel_status', {}),
+                     ('pc_tunnel_held', {'client': 'sec'}), ('pc_tunnel_reclaim', {'port': 2299, 'client': 'sec'}),
                      ('winfs_mount', {'src': 'C:/Data', 'dst': '~/winfs/V'}),
                      ('winfs_mount', {'src': 'C:/Data', 'dst': '~/.ssh/x'}),
                      ('winfs_unmount', {'dst': '~/winfs/V'}), ('list_ports', {}),

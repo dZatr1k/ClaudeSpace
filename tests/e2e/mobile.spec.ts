@@ -4,7 +4,7 @@
 // themes go to docs/screenshots/m*.png.
 import { chromium, expect, test } from '@playwright/test';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -226,6 +226,10 @@ test('phone: setup, host key, lists, a chat with answers, keys, history and comm
   await expect(answers.getByRole('button').nth(1)).toHaveText("2Yes, and don't ask again");
   for (const line of ['  4. Maybe', '  5. Later']) tmux('send-keys', '-t', `=${session}:`, '-l', line + '\n');
   await expect(answers.getByRole('button')).toHaveCount(5, { timeout: 5000 });
+  // the buttons cover blank rows at the bottom: the terminal stays where it is, its first line under the header
+  const termBox = (await term.boundingBox())!;
+  const headerBox = (await header.boundingBox())!;
+  expect(Math.abs(termBox.y - (headerBox.y + headerBox.height))).toBeLessThan(1);
   await shot(page, 'm04-chat');
   await answers.getByRole('button').nth(1).click();
   const rows = term.locator('.xterm-rows');
@@ -421,6 +425,188 @@ test('phone: setup, host key, lists, a chat with answers, keys, history and comm
   await page.getByTestId('term-overlay').getByRole('button', { name: 'К списку' }).click();
   await expect(page.getByRole('heading', { name: 'Последние чаты' })).toBeVisible();
   await expect(page.getByText('Сессий нет. Новый чат: кнопка внизу.')).toBeVisible({ timeout: 10_000 });
+
+  expect(errors).toEqual([]);
+  await ctx.close();
+});
+
+/** an app on the alternate screen that takes the mouse, like Claude Code's fullscreen mode: it shows the wheel steps
+ * and keys it got, in order, as runs (U3D3hi: three up, three down, then "hi") */
+const FULLSCREEN_APP = String.raw`
+import os, re, sys, tty
+tty.setraw(0)
+w = sys.stdout.write
+w('\x1b[?1049h\x1b[?1000h\x1b[?1006h\x1b[2J\x1b[Hfullscreen app')
+sys.stdout.flush()
+log = ''
+while True:
+    b = os.read(0, 4096).decode('latin-1')
+    if '\x03' in b:
+        break
+    b = re.sub(r'\x1b\[<64;\d+;\d+M', 'U', b)
+    b = re.sub(r'\x1b\[<65;\d+;\d+M', 'D', b)
+    log += re.sub(r'[^\x20-\x7e]', '', b)
+    runs = re.sub(r'(U+|D+)', lambda m: m.group(1)[0] + str(len(m.group(1))), log)
+    w('\x1b[3;1H\x1b[2Klog=' + runs[-40:])
+    sys.stdout.flush()
+`;
+
+/** a finger moving over the screen (Chromium's touch input over CDP) */
+async function swipe(page: Page, x: number, fromY: number, toY: number) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] });
+  await touch('touchStart', fromY);
+  for (let i = 1; i <= 10; i++) await touch('touchMove', fromY + ((toY - fromY) * i) / 10);
+  await touch('touchEnd');
+  await cdp.detach();
+}
+
+/** a session of its own running `cmd`; a server started here reads the fake HOME's config, not the real one */
+const start = (name: string, ...cmd: string[]) =>
+  spawnSync(
+    'tmux',
+    ['-L', TMUX_SOCKET, '-f', join(fh.home, '.tmux.conf'), 'new-session', '-d', '-s', name, ...cmd],
+    { env: { ...process.env, HOME: fh.home }, cwd: fh.home },
+  );
+
+test('phone: a swipe scrolls an app that takes the mouse (Claude Code fullscreen), or tmux history', async () => {
+  // tmux with `mouse on`, as on the VM
+  writeFileSync(join(fh.home, 'fullscreen.py'), FULLSCREEN_APP);
+  start('Full', 'python3', join(fh.home, 'fullscreen.py'));
+  tmux('set', '-g', 'mouse', 'on');
+  const { ctx, page, errors } = await phone('dark');
+  await page.getByTestId('session-Full').click({ timeout: 30_000 });
+  const term = page.getByTestId('terminal');
+  const rows = term.locator('.xterm-rows');
+  await expect(rows).toContainText('fullscreen app', { timeout: 15_000 });
+  const box = (await term.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const inMode = (s: string) => tmux('display-message', '-p', '-t', `=${s}:`, '#{pane_in_mode}').trim();
+
+  // the finger moves down: older lines, wheel steps up reach the app; tmux stays out of copy-mode
+  await swipe(page, x, box.y + 60, box.y + 260);
+  await expect(rows).toContainText(/log=U\d+/, { timeout: 5000 });
+  const ups = Number(/log=U(\d+)/.exec((await rows.textContent()) ?? '')?.[1]);
+  expect(ups).toBeGreaterThan(5);
+  expect(inMode('Full')).toBe('0');
+  // «Вниз» sends the same steps back down
+  await page.getByRole('button', { name: 'Вниз' }).click();
+  await expect(rows).toContainText(`log=U${ups}D${ups}`, { timeout: 5000 });
+  await expect(page.getByRole('button', { name: 'Вниз' })).toHaveCount(0);
+  // scrolled up again and typing: the steps go back down before the text
+  await swipe(page, x, box.y + 60, box.y + 160);
+  await expect(page.getByRole('button', { name: 'Вниз' })).toBeVisible();
+  await page.getByTestId('composer').fill('hi');
+  await page.getByRole('button', { name: 'Отправить' }).click();
+  await expect(rows).toContainText(/log=U\d+D\d+U(\d+)D\1hi /, { timeout: 5000 });
+  await expect(page.getByRole('button', { name: 'Вниз' })).toHaveCount(0);
+  tmux('kill-session', '-t', '=Full');
+
+  // a shell does not take the mouse: tmux scrolls its own history in copy-mode, «Вниз» leaves it
+  start('Shell', 'bash', '-c', 'seq 1 300; exec sleep 600');
+  await page.goBack();
+  await page.getByTestId('session-Shell').click({ timeout: 15_000 });
+  await expect(rows).toContainText('300', { timeout: 15_000 });
+  await swipe(page, x, box.y + 60, box.y + 260);
+  await expect.poll(() => inMode('Shell')).toBe('1');
+  await page.getByRole('button', { name: 'Вниз' }).click();
+  await expect.poll(() => inMode('Shell')).toBe('0');
+  tmux('kill-session', '-t', '=Shell');
+  tmux('set', '-g', 'mouse', 'off');
+
+  expect(errors).toEqual([]);
+  await ctx.close();
+});
+
+/** a permission prompt redrawn the way Claude Code does it: a resize clears the screen and the frame comes back a
+ * moment later; the top line counts the resizes, 1 answers */
+const MENU_APP = String.raw`
+import os, select, signal, sys, time, tty
+tty.setraw(0)
+w = sys.stdout.write
+resized = [0]
+asked = [True]
+signal.signal(signal.SIGWINCH, lambda *_: resized.__setitem__(0, resized[0] + 1))
+def draw():
+    rows = os.get_terminal_size(1).lines
+    menu = ['Do you want to proceed?', '❯ 1. Yes', '  2. No, and tell Claude (esc)', '', 'Esc to cancel']
+    if not asked[0]:
+        menu = ['answered']
+    lines = ['resizes=%d' % resized[0]] + ['.'] * (rows - len(menu) - 1) + menu
+    w('\x1b[2J\x1b[H' + '\r\n'.join(lines) + '\x1b[H')
+    sys.stdout.flush()
+w('\x1b[?1049h')
+draw()
+seen = resized[0]
+while True:
+    b = os.read(0, 1024).decode('latin-1') if select.select([0], [], [], 0.05)[0] else ''
+    if '\x03' in b:
+        break
+    if '1' in b:
+        asked[0] = False
+        draw()
+    if resized[0] != seen:
+        seen = resized[0]
+        w('\x1b[2J')
+        sys.stdout.flush()
+        time.sleep(0.4)
+        draw()
+`;
+
+/** whether the answer buttons were on screen, every 50 ms for `ms` */
+const watchAnswers = (page: Page, ms: number) =>
+  page.evaluate(async (ms) => {
+    const seen: boolean[] = [];
+    for (let t = 0; t < ms; t += 50) {
+      seen.push(!!document.querySelector('[data-testid="answers"]'));
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return seen;
+  }, ms);
+
+test('phone: the answer buttons do not resize the terminal and stay through a redraw', async () => {
+  writeFileSync(join(fh.home, 'menu.py'), MENU_APP);
+  start('Menu', 'python3', join(fh.home, 'menu.py'));
+  const { ctx, page, errors } = await phone('dark');
+  await page.getByTestId('session-Menu').click({ timeout: 30_000 });
+  const answers = page.getByRole('group', { name: 'Ответ на запрос Claude' });
+  await expect(answers.getByRole('button')).toHaveCount(2, { timeout: 15_000 });
+  const rows = page.getByTestId('terminal').locator('.xterm-rows');
+  await expect(rows).toContainText('Esc to cancel');
+  const height = () => tmux('display-message', '-p', '-t', '=Menu:', '#{pane_height}').trim();
+  const h = height();
+  // the panel takes no rows from tmux: the terminal keeps the whole area, its top rows go under the header; no
+  // resize, no redraw, so the buttons cannot chase themselves
+  const headerBottom = async () => {
+    const b = (await page.locator('header').boundingBox())!;
+    return b.y + b.height;
+  };
+  const termTop = async () => (await page.getByTestId('terminal').boundingBox())!.y;
+  expect(await termTop()).toBeLessThan((await headerBottom()) - 20);
+  expect((await watchAnswers(page, 2000)).every(Boolean)).toBe(true);
+  expect(height()).toBe(h);
+  const resizes = /resizes=(\d+)/.exec((await rows.textContent()) ?? '')?.[1];
+  // the keyboard opens: the terminal gets shorter, the app clears the screen and draws it again; the buttons stay
+  await page.setViewportSize({ width: 412, height: 560 });
+  expect((await watchAnswers(page, 2000)).every(Boolean)).toBe(true);
+  expect(height()).not.toBe(h);
+  await expect(rows).not.toContainText(`resizes=${resizes}`);
+  await expect(rows).toContainText('Esc to cancel');
+  // the bottom rows of the terminal sit right above the panel, its top rows give way
+  const panel = (await answers.boundingBox())!;
+  const last = (await rows.locator('> div').filter({ hasText: 'Esc to cancel' }).boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(panel.y + 1);
+  expect(last.y + last.height).toBeGreaterThan(panel.y - 40);
+  // answered: the menu is gone from the screen, the buttons go too; the terminal keeps its rows
+  const small = height();
+  await answers.getByRole('button').first().click();
+  await expect(rows).toContainText('answered', { timeout: 5000 });
+  await expect(answers).toHaveCount(0, { timeout: 2000 });
+  expect(Math.abs((await termTop()) - (await headerBottom()))).toBeLessThan(1);
+  await page.waitForTimeout(500);
+  expect(height()).toBe(small);
+  tmux('kill-session', '-t', '=Menu');
 
   expect(errors).toEqual([]);
   await ctx.close();

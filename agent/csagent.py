@@ -30,7 +30,8 @@ if HERE not in sys.path:          # -I (isolated, safe-path) does not put the sc
     sys.path.insert(0, HERE)
 
 from cclib import (askpass, chats, claudecfg, claudeinput, doctor, files, gitview, netstat, openurl,  # noqa: E402
-                   paths, projects, route, search, sessions, system, tmux, turns, usage, winfs, worktrees)
+                   paths, projects, route, search, sessions, system, tmux, tunnelhold, turns, usage, winfs,
+                   worktrees)
 
 AGENT_VERSION = '0.4.0'
 PROTOCOL = 1
@@ -40,7 +41,7 @@ POLL = {'sessions': 1.0, 'tmux': 2.0, 'chats': 3.0, 'projects': 30.0, 'busy_git'
 WINDOW_RE = re.compile(r'^[0-9]{1,4}$')
 SEARCH_ID_RE = re.compile(r'^[A-Za-z0-9_-]{1,32}$')
 SLOW = {'usage', 'doctor', 'system', 'project_preview', 'session_preview', 'mosh_list', 'mosh_kill_stale',
-        'create_project', 'winfs_mount', 'winfs_unmount', 'pc_tunnel_status', 'askpass_enable',
+        'create_project', 'winfs_mount', 'winfs_unmount', 'pc_tunnel_status', 'pc_tunnel_reclaim', 'askpass_enable',
         'fs_list', 'fs_read', 'git_status', 'git_diff', 'git_log', 'git_show', 'claude_send',
         'claude_config', 'claude_doc_write', 'git_worktrees', 'worktree_create', 'worktree_remove',
         'usage_report'}
@@ -191,6 +192,7 @@ class Agent:
             'resync': self.m_resync,
             'winfs_status': self.m_winfs_status, 'winfs_mount': self.m_winfs_mount,
             'winfs_unmount': self.m_winfs_unmount, 'pc_tunnel_status': self.m_pc_tunnel_status,
+            'pc_tunnel_held': self.m_pc_tunnel_held, 'pc_tunnel_reclaim': self.m_pc_tunnel_reclaim,
             'list_ports': self.m_list_ports,
             'askpass_enable': self.m_askpass_enable, 'askpass_reply': self.m_askpass_reply,
             'search_chats': self.m_search_chats, 'search_cancel': self.m_search_cancel,
@@ -804,14 +806,26 @@ class Agent:
         listening = netstat.is_listening(port)
         banner = None
         if listening and p_bool(p, 'banner', True):
-            banner = False
-            try:
-                with socket.create_connection(('127.0.0.1', port), timeout=4) as s:
-                    s.settimeout(4)
-                    banner = s.recv(4) == b'SSH-'
-            except OSError:
-                banner = False
+            banner = tunnelhold.banner(port)
         return {'port': port, 'listening': listening, 'banner': banner}
+
+    def m_pc_tunnel_held(self, p):
+        """The app got the forward on this connection: remember our sshd session (BACKLOG 20)."""
+        port = p_int(p, 'port', TUNNEL_PORT, 1024, 65535)
+        client = p_str(p, 'client', pattern=tunnelhold.CLIENT_RE, max_len=64)
+        try:
+            return tunnelhold.held(port, client)
+        except (OSError, tunnelhold.AppSocketError) as e:
+            log('pc_tunnel_held:', e)
+            return {'recorded': False}
+
+    def m_pc_tunnel_reclaim(self, p):
+        """The port is taken and does not answer: close the earlier session of this same app that holds it."""
+        port = p_int(p, 'port', TUNNEL_PORT, 1024, 65535)
+        r = tunnelhold.reclaim(port, p_str(p, 'client', pattern=tunnelhold.CLIENT_RE, max_len=64))
+        if r['closed']:
+            log(f"pc_tunnel_reclaim: closed our earlier session {r['pid']} holding port {port}, freed={r['freed']}")
+        return r
 
     # ---- listening ports for forwarding to the PC (BACKLOG 10)
     def m_list_ports(self, p):

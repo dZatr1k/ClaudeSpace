@@ -130,7 +130,10 @@ class BridgePlugin : Plugin() {
                 val dark = (o["dark"] as? JsonPrimitive)?.contentOrNull != "false"
                 val bg = (o["background"] as? JsonPrimitive)?.contentOrNull ?: ""
                 main.post {
-                    (activity as? MainActivity)?.applyTheme(dark, bg)
+                    (activity as? MainActivity)?.let {
+                        it.applyTheme(dark, bg)
+                        it.windowInfo()?.let { info -> note(info) }
+                    }
                     call.resolve(JSObject().put("json", "null"))
                 }
             }

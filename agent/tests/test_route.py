@@ -200,6 +200,9 @@ class Client:
 class TmuxTest(Base):
     def setUp(self):
         super().setUp()
+        # Router runs in this process: without the variable it asks the user's real tmux server
+        os.environ['CSAGENT_TMUX_SOCKET'] = fx.TMUX_SOCKET
+        self.addCleanup(os.environ.pop, 'CSAGENT_TMUX_SOCKET', None)
         fx.kill_tmux_server()
         for name in ('chat', 'other'):
             fx.tmux('new-session', '-d', '-s', name, '-x', '80', '-y', '24', 'sleep 600', env=self.fh.env())

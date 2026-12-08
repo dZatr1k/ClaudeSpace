@@ -87,6 +87,13 @@ export const methodSchemas = {
   pc_tunnel_status: z
     .object({ port: z.number().int().min(1024).max(65535).optional(), banner: z.boolean().optional() })
     .strict(),
+  // BACKLOG 20: remember the sshd session that holds our forward; close our own earlier one if it hangs on the port
+  pc_tunnel_held: z
+    .object({ port: z.number().int().min(1024).max(65535).optional(), client: clientId })
+    .strict(),
+  pc_tunnel_reclaim: z
+    .object({ port: z.number().int().min(1024).max(65535).optional(), client: clientId })
+    .strict(),
   list_ports: empty,
   // full-text search in chat transcripts (stage 6): results stream as search_hits / search_done events
   search_chats: z
@@ -154,6 +161,8 @@ export const MAIN_ONLY_METHODS: readonly string[] = [
   'winfs_mount',
   'winfs_unmount',
   'pc_tunnel_status',
+  'pc_tunnel_held',
+  'pc_tunnel_reclaim',
   'askpass_enable',
   'askpass_reply',
   // the renderer goes through main's file.upload / file.download, which validate first and copy over SFTP
@@ -194,6 +203,13 @@ export interface MethodResults {
   winfs_mount: { dst: string; src: string; owned: boolean; already: boolean; other?: boolean };
   winfs_unmount: { dst: string; unmounted: boolean; skipped?: 'manual' | 'other' | 'not_mounted' };
   pc_tunnel_status: { port: number; listening: boolean; banner: boolean | null };
+  pc_tunnel_held: { recorded: boolean };
+  pc_tunnel_reclaim: {
+    closed: boolean;
+    freed: boolean;
+    reason: 'free' | 'answers' | 'not_ours' | 'closed';
+    pid?: number;
+  };
   list_ports: { ports: VmPort[] };
   search_chats: { searchId: string };
   search_cancel: { cancelled: boolean };
@@ -427,7 +443,7 @@ export interface ClaudeConfig {
 export function methodTimeout(m: Method): number {
   if (m === 'doctor' || m === 'usage') return 60_000;
   if (m === 'winfs_mount') return 45_000;
-  if (m === 'winfs_unmount') return 20_000;
+  if (m === 'winfs_unmount' || m === 'pc_tunnel_reclaim') return 20_000;
   if (
     m === 'list_projects' ||
     m === 'project_preview' ||

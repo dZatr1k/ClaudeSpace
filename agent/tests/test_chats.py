@@ -44,6 +44,20 @@ class ChatsTest(unittest.TestCase):
         self.assertEqual((c['added'], c['removed']), (12, 3))
         self.assertEqual(c['branch'], 'main')
 
+    def test_pasted_prompt(self):
+        def u(content):
+            return {'type': 'user', 'message': {'role': 'user', 'content': content}}
+        # a prompt that is only a paste starts with a tag but is typed by a human
+        paste = '\n\n<pasted_content id="ab12">\nТекст из буфера\n</pasted_content id="ab12">\n'
+        self.assertEqual(chats.user_prompt(u(paste)), 'Текст из буфера')
+        self.assertEqual(chats.user_prompt(u('<pasted_content id="a1">\n<html>\n</pasted_content id="a1">')),
+                         '<html>')
+        self.assertEqual(chats.user_prompt(u('глянь\n<pasted_content id="c2">\nлог\n</pasted_content id="c2">')),
+                         'глянь\n\nлог')
+        # a paste inside a list content works too; command echoes are still noise
+        self.assertEqual(chats.user_prompt(u([{'type': 'text', 'text': paste}])), 'Текст из буфера')
+        self.assertEqual(chats.user_prompt(u('<command-name>/clear</command-name>')), '')
+
     def test_project_from_dir_name_not_cd(self):
         c = self.by_id()[fx.ID_CD]
         self.assertEqual(c['cwd'], self.fh.alpha)

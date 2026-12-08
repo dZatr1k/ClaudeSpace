@@ -130,3 +130,21 @@ export function menuOptions(lines: string[]): MenuOption[] {
   close();
   return best;
 }
+
+/**
+ * A wheel step as xterm reports it to a program that asked for the mouse (tmux with `mouse on`): SGR (mode 1006,
+ * what tmux asks for) or the default form. 'up' scrolls to older lines. Other mouse reports and keys: null.
+ */
+export function wheelReport(data: string): 'up' | 'down' | null {
+  // eslint-disable-next-line no-control-regex -- the report starts with ESC
+  const sgr = /^\x1b\[<(64|65);\d+;\d+M$/.exec(data);
+  if (sgr) return sgr[1] === '64' ? 'up' : 'down';
+  if (data.length === 6 && data.startsWith('\x1b[M') && (data[3] === '`' || data[3] === 'a'))
+    return data[3] === '`' ? 'up' : 'down';
+  return null;
+}
+
+/** The step down matching a wheel-up report, in the same form and at the same cell. */
+export function wheelDownOf(up: string): string {
+  return up.startsWith('\x1b[<') ? up.replace('\x1b[<64;', '\x1b[<65;') : '\x1b[Ma' + up.slice(4);
+}

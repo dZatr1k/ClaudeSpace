@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.7.12
+Phone (Android app, not released yet):
+- A swipe now scrolls the chat when Claude Code runs in its fullscreen mode (`"tui": "fullscreen"`). That mode draws
+  on the alternate screen and keeps no tmux history, so the swipe used to scroll an empty copy-mode. When tmux has
+  `mouse on`, the swipe now sends wheel steps through xterm, the same as a mouse wheel on the PC: tmux passes them to
+  an app that takes the mouse or scrolls its own history. «Вниз» and typing send the same number of steps back
+  down. Without `mouse on` the swipe uses tmux copy-mode as before.
+- No more empty strips above the header and below the input field (and above the keyboard) on Android 14 and older.
+  The window now draws under the system bars, as on Android 15. Before, both Android and the page kept clear of the
+  bars, so the space was doubled. The connection log notes the Android and WebView versions and the bar sizes.
+- The answer buttons no longer flicker. They took rows from the terminal, so tmux resized the window, Claude Code
+  cleared the screen to draw it again, and a menu read in between found nothing: the buttons went away, the terminal
+  grew back, and the loop went on. Now the buttons cover the bottom of the terminal and tmux keeps its size; the
+  terminal moves up only as far as needed to keep its text above them (blank rows at the bottom go first). A resize
+  from the keyboard or a turn of the phone no longer hides the buttons while Claude Code redraws.
+
+App:
+- No more "A JavaScript error occurred in the main process: Connection lost before handshake" dialog. When the
+  connection dropped before the SSH handshake (a ready timeout or a reset socket, as on reconnect over a bad link or
+  after the PC wakes up), ssh2 reported a second error as the socket closed, and nothing listened for it. The app now
+  takes the first error, closes the client and ignores the rest.
+- The PC tunnel no longer stays «busy» for minutes after a reconnect. When the PC changes network or wakes up, the app
+  reconnects at once, but sshd on the VM keeps the old connection, and with it port 2222, until its own timeouts fire
+  (16 minutes in one case; `win` and «Диск ПК» were down all that time). The agent now records which sshd session holds
+  the tunnel, and a later connection of the same installation closes that session when the port does not answer.
+  Sessions of other installations, and holders the agent has no record of, are left alone.
+
+Agent:
+- A prompt that is only pasted text no longer goes missing. Claude Code now wraps a paste in `<pasted_content>`
+  tags, and the agent took any prompt that starts with `<` for a command echo. Such chats had no prompt in the list,
+  the phone history, search or the last-prompt line. With one of them among the two latest chats, the status bar
+  said the Claude Code format had changed ("не читается: текст запросов").
+  The chat index is rebuilt once after the update, so older chats get their prompt too.
+- The compatibility check now calls a field unreadable only when most of the checked chats miss it. Out of the two
+  latest chats, one without a typed prompt (a chat started with `/clear`, say) used to be enough for the warning.
+
 ## 0.7.11
 - Several ClaudeSpace apps on one VM (the PC and, later, the phone): a sudo password prompt or a link from a chat now
   goes to the app whose terminal it came from. Before, the app that connected last got all of them. The terminal the

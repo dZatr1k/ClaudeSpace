@@ -1,7 +1,9 @@
 // BACKLOG 12 over real SSH (in-process ssh2 Server, real agent in a fake HOME): the reverse tunnel (forwardIn ->
 // a local fake "sshd" echo server), a port held by someone else (an external tunnel) and its takeover, PC sshd down,
 // «Диск ПК» auto-mount and unmount on shutdown with fake winfs/fusermount3 (the real ones are never run).
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { AddressInfo, Server, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -59,6 +61,33 @@ function echoServer(port = 0): Promise<Server> {
     });
     s.listen(port, '127.0.0.1', () => res(s));
   });
+}
+
+// BACKLOG 20: an earlier SSH session of the app whose forward hangs: argv[0] like sshd's, listens, never answers
+const HOLDER = `
+import socket
+s = socket.socket()
+s.bind(('127.0.0.1', 0))
+s.listen(8)
+print(s.getsockname()[1], flush=True)
+while True:
+    c, _ = s.accept()
+    c.close()
+`;
+
+async function hungSession(client: string): Promise<{ p: ChildProcess; port: number }> {
+  const p = spawn('bash', ['-c', 'exec -a "$0" "$1" -I -c "$2"', 'sshd: tester@notty', 'python3', HOLDER], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const port = await new Promise<number>((res) =>
+    p.stdout!.once('data', (b: Buffer) => res(Number(String(b)))),
+  );
+  const stat = readFileSync(`/proc/${p.pid}/stat`, 'utf8');
+  const start = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
+  const run = join(fh.home, '.cache', 'claudespace', 'run');
+  mkdirSync(run, { recursive: true, mode: 0o700 });
+  writeFileSync(join(run, `tunnel-${port}.json`), JSON.stringify({ pid: p.pid, start, client, port }));
+  return { p, port };
 }
 
 function closeServer(s: Server): Promise<void> {
@@ -204,6 +233,38 @@ describe('reverse tunnel + Диск ПК', () => {
     expect(server.forwards.get(tport)).toBe('127.0.0.1');
     await link.shutdown();
     conn.disconnect();
+  });
+
+  it('our own earlier connection hangs on the port: the agent closes it, the tunnel is ours (BACKLOG 20)', async () => {
+    const hung = await hungSession('pc-app');
+    const exited = new Promise((r) => hung.p.once('exit', r));
+    const s = settingsFor(server.port);
+    s.pcLink.autoMount = false;
+    const { conn, link, logs } = await online(s, hung.port, 'pc-app');
+    await waitFor(() => link.state.tunnel === 'ours', 15000, 'took over');
+    await exited;
+    expect(logs.some((l) => l.includes('closed our earlier VM session'))).toBe(true);
+    expect(server.forwards.get(hung.port)).toBe('127.0.0.1');
+    expect(existsSync(join(fh.home, '.cache', 'claudespace', 'run', `tunnel-${hung.port}.json`))).toBe(false);
+    await link.shutdown();
+    conn.disconnect();
+  });
+
+  it('a hung holder of another installation is left alone: busy', async () => {
+    const hung = await hungSession('dev-copy');
+    try {
+      const s = settingsFor(server.port);
+      s.pcLink.autoMount = false;
+      const { conn, link } = await online(s, hung.port, 'pc-app');
+      await waitFor(() => link.state.tunnel === 'busy', 10000, 'busy');
+      expect(link.state.detail).toContain('зависшее соединение');
+      expect(hung.p.exitCode).toBeNull();
+      expect(server.forwards.has(hung.port)).toBe(false);
+      await link.shutdown();
+      conn.disconnect();
+    } finally {
+      hung.p.kill();
+    }
   });
 
   it('server refuses the forward -> clear error and retries; PC sshd down -> rejected at once, state says so', async () => {

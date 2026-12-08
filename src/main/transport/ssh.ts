@@ -238,9 +238,12 @@ export function connectSsh(cfg: ConnectConfig): Promise<SshTransport> {
       settled = true;
       resolve(new SshTransport(c));
     });
-    c.once('error', (e: Error & { level?: string; code?: string }) => {
+    // `on`, not `once`: before the handshake ssh2 can emit 'error' twice (socket error or ready timeout, then
+    // "Connection lost before handshake" on close). An unheard second one crashes the main process.
+    c.on('error', (e: Error & { level?: string; code?: string }) => {
       if (settled) return;
       settled = true;
+      c.destroy(); // no half-open socket left after an auth or protocol error
       reject(new SshConnectError(classifySshError(e), e.message));
     });
     c.connect(cfg);

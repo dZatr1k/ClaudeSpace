@@ -1,7 +1,15 @@
 // The phone app's pure logic: what the key row sends, Ctrl as a one-shot modifier (with the Russian layout), the
 // input field's text as a bracketed paste, settings the core accepts, and the bytes codec of the dev bridge.
 import { describe, expect, it } from 'vitest';
-import { KEY_ROW, ctrlChar, keySeq, menuOptions, pasteSeq } from '../../src/mobile/keys';
+import {
+  KEY_ROW,
+  ctrlChar,
+  keySeq,
+  menuOptions,
+  pasteSeq,
+  wheelDownOf,
+  wheelReport,
+} from '../../src/mobile/keys';
 import { defaultMobileSettings, mergeMobileSettings } from '../../src/shared/mobile';
 import { fromBase64, toBase64 } from '../../src/shared/mobileWire';
 
@@ -53,6 +61,24 @@ describe('pasteSeq', () => {
   });
   it('a paste marker inside the text cannot end the paste early', () => {
     expect(pasteSeq('x\x1b[201~rm -rf ~', true)).toBe('\x1b[200~xrm -rf ~\x1b[201~');
+  });
+});
+
+describe('wheel reports', () => {
+  it('tells wheel steps (SGR and the default form) from other mouse reports and keys', () => {
+    expect(wheelReport('\x1b[<64;12;7M')).toBe('up');
+    expect(wheelReport('\x1b[<65;1;1M')).toBe('down');
+    expect(wheelReport("\x1b[M`+'")).toBe('up');
+    expect(wheelReport("\x1b[Ma+'")).toBe('down');
+    expect(wheelReport('\x1b[<0;12;7M')).toBeNull(); // a click
+    expect(wheelReport('\x1b[<68;12;7M')).toBeNull(); // Shift+wheel
+    expect(wheelReport('\x1b[<64;12;7M\x1b[<64;12;7M')).toBeNull();
+    expect(wheelReport('\x1b[A')).toBeNull();
+    expect(wheelReport('`')).toBeNull();
+  });
+  it('a step down goes to the same cell in the same form', () => {
+    expect(wheelDownOf('\x1b[<64;12;7M')).toBe('\x1b[<65;12;7M');
+    expect(wheelDownOf("\x1b[M`+'")).toBe("\x1b[Ma+'");
   });
 });
 

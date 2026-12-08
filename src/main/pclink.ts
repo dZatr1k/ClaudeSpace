@@ -74,6 +74,8 @@ export class PcLink extends EventEmitter {
   /** dst (absolute) of mounts this app mounted in this run: re-claimed after a reconnect even without autoMount */
   private readonly appMounted = new Set<string>();
   private readonly busy = new Map<string, 'mount' | 'unmount'>();
+  /** the connection (gen) that already tried to close a hung holder of the port */
+  private reclaimGen = -1;
   private readonly errors = new Map<string, string>();
   private readonly log: (...a: unknown[]) => void;
   private readonly port: number;
@@ -249,6 +251,7 @@ export class PcLink extends EventEmitter {
         }
         this.listener = l;
         this.setTunnel('ours', null, this.schedule(gen));
+        void this.recordHeld();
         await this.probeSshd();
       } catch (e) {
         if (gen !== this.gen) return;
@@ -262,6 +265,44 @@ export class PcLink extends EventEmitter {
     if (gen === this.gen && this.usable && !wasUsable) await this.autoMount(gen);
   }
 
+  /** BACKLOG 20: tell the agent which sshd session on the VM holds our forward, so a later connection may close it */
+  private async recordHeld() {
+    const client = this.deps.clientId;
+    if (!client) return;
+    try {
+      const r = await this.call('pc_tunnel_held', { port: this.port, client });
+      if (!r.recorded)
+        this.log('[pclink] tunnel holder not recorded: the agent runs outside an sshd session');
+    } catch (e) {
+      this.log('[pclink] pc_tunnel_held failed:', errText(e));
+    }
+  }
+
+  /**
+   * The port is taken and does not answer. After a network change or sleep the app reconnects at once, but sshd keeps
+   * the old connection and its forward for minutes. If that holder is our own earlier connection, the agent closes it.
+   * Once per connection. Returns true if the port is free now.
+   */
+  private async reclaim(gen: number): Promise<boolean> {
+    const client = this.deps.clientId;
+    if (!client || this.reclaimGen === gen) return false;
+    this.reclaimGen = gen;
+    try {
+      const r = await this.call('pc_tunnel_reclaim', { port: this.port, client });
+      if (r.closed)
+        this.log(
+          '[pclink] closed our earlier VM session',
+          r.pid ?? '',
+          'that held the port',
+          r.freed ? '' : '(port still taken)',
+        );
+      return r.freed && gen === this.gen;
+    } catch (e) {
+      this.log('[pclink] pc_tunnel_reclaim failed:', errText(e));
+      return false;
+    }
+  }
+
   /** port taken by someone else? sets foreign/busy and schedules a retry; returns true if taken */
   private async checkForeign(gen: number, retry: boolean): Promise<boolean> {
     let st: MethodResults['pc_tunnel_status'];
@@ -272,6 +313,8 @@ export class PcLink extends EventEmitter {
       return false;
     }
     if (gen !== this.gen || !st.listening) return false;
+    if (!st.banner && retry && (await this.reclaim(gen))) return false;
+    if (gen !== this.gen) return false;
     const wasUsable = this.usable;
     const next = retry ? this.schedule(gen) : null;
     if (st.banner) {

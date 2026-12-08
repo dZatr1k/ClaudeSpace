@@ -33,8 +33,8 @@ interface PhoneEvents {
 
 /** methods only the desktop main may call (MAIN_ONLY_METHODS in src/shared/protocol.ts) */
 private val MAIN_ONLY = setOf(
-    "winfs_status", "winfs_mount", "winfs_unmount", "pc_tunnel_status", "askpass_enable", "askpass_reply",
-    "fs_upload_target", "fs_download_source",
+    "winfs_status", "winfs_mount", "winfs_unmount", "pc_tunnel_status", "pc_tunnel_held", "pc_tunnel_reclaim",
+    "askpass_enable", "askpass_reply", "fs_upload_target", "fs_download_source",
 )
 private val METHOD_RE = Regex("^[a-z_]{1,40}$")
 private val TAB_RE = Regex("^[A-Za-z0-9_-]{1,64}$")

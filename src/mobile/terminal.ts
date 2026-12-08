@@ -2,8 +2,8 @@
 // desktop controller (renderer/components/Terminal/controller.ts): acks for flow control, input only while the
 // channel is live, reattach after a reconnect. Phone specifics: the soft keyboard opens only in direct typing mode,
 // text from the input field goes in as a bracketed paste, the tmux status line is cut off to save rows, a swipe
-// scrolls tmux's history (copy-mode through the agent: the phone's terminal shows tmux's screen and keeps none), and a
-// menu Claude Code shows on screen becomes answer buttons.
+// scrolls the chat (wheel steps for tmux with `mouse on`, else tmux copy-mode through the agent: the phone's terminal
+// shows tmux's screen and keeps no history), and a menu Claude Code shows on screen becomes answer buttons.
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
@@ -13,7 +13,7 @@ import { useConn } from '../renderer/stores/conn';
 import { useData } from '../renderer/stores/data';
 import { terminalFontFamily, terminalTheme } from '../renderer/theme/terminalThemes';
 import { agent, invoke, on } from './bridge';
-import { ctrlChar, keySeq, menuOptions, pasteSeq } from './keys';
+import { ctrlChar, keySeq, menuOptions, pasteSeq, wheelDownOf, wheelReport } from './keys';
 import type { KeyId, MenuOption } from './keys';
 import { m } from './strings';
 import { useApp } from './store';
@@ -31,7 +31,7 @@ interface TermStore {
   keys: boolean;
   /** the menu Claude Code shows now (permission prompt, question); [] when none */
   menu: MenuOption[];
-  /** the history is scrolled up (tmux copy-mode): input brings it back to the bottom first */
+  /** the chat is scrolled up (wheel steps or tmux copy-mode): input brings it back to the bottom first */
   scrolled: boolean;
   set(p: Partial<TermStore>): void;
 }
@@ -78,13 +78,24 @@ interface Current {
   /** scroll lines waiting to be sent (+: older), and the request in flight */
   scrollPending: number;
   scrolling: boolean;
+  /** wheel steps up not yet taken back, and the last step up as xterm reported it (to send the same steps down) */
+  wheelUp: number;
+  wheelSeq: string | null;
   menuTimer: number | null;
+  /** when fit() last changed the terminal's size (ms) */
+  resizedAt: number;
+  /** tmux rows below the text and the cursor, blank: the answer buttons cover them first */
+  blankRows: number;
   dispose: (() => void)[];
 }
 
 let cur: Current | null = null;
 const ACK_BATCH = 64 * 1024;
+/** wheel steps «Вниз» sends back at most: Claude Code scrolls one line per step inside tmux */
+const WHEEL_MAX = 1500;
 const FONT_SAMPLE = 'AaWwMm@#0 ЖжЯяЩщ ─│┌';
+/** after a resize Claude Code clears the screen and draws it again: a menu missing this soon may be coming back */
+const REDRAW_GRACE = 1000;
 
 function options() {
   const s = useApp.getState().settings?.appearance;
@@ -107,28 +118,58 @@ export async function loadTermFont(): Promise<void> {
 
 const setState = (state: TermState, error: string | null = null) => useTerm.getState().set({ state, error });
 
-/** input keeps its order across the async step of leaving the scrolled history */
+/** input, wheel steps and leaving the history go out in the order they were made */
 let queue: Promise<void> = Promise.resolve();
+
+function enqueue(step: () => Promise<unknown>): Promise<void> {
+  queue = queue.then(step).then(
+    () => undefined,
+    () => undefined,
+  );
+  return queue;
+}
+
+function send(c: Current, data: string): void {
+  void enqueue(() => invoke('term.write', { tabId: c.tabId, data }));
+}
 
 function write(data: string): void {
   if (!cur || useTerm.getState().state !== 'live') return;
   const c = cur;
-  queue = queue.then(async () => {
-    if (useTerm.getState().scrolled) await toBottom();
-    if (cur === c) await invoke('term.write', { tabId: c.tabId, data });
-  });
+  if (useTerm.getState().scrolled) leaveHistory(c);
+  send(c, data);
 }
 
-/** leave the history: tmux copy-mode ends, the screen is live again */
-export async function toBottom(): Promise<void> {
-  const c = cur;
-  if (!c) return;
+/** Back to the bottom, queued ahead of whatever is sent next: the wheel steps go back down (an app that takes the
+ * mouse, such as Claude Code's fullscreen mode, scrolls its own view) and tmux copy-mode ends. */
+function leaveHistory(c: Current): Promise<void> {
   c.scrollPending = 0;
   useTerm.getState().set({ scrolled: false });
-  await agent('pane_scroll', { session: c.session, action: 'cancel' }).catch(() => undefined);
+  if (c.wheelUp && c.wheelSeq) send(c, wheelDownOf(c.wheelSeq).repeat(c.wheelUp));
+  c.wheelUp = 0;
+  return enqueue(() => agent('pane_scroll', { session: c.session, action: 'cancel' }));
 }
 
-/** lines > 0: older (the finger moves down), < 0: newer. Requests are merged while one is in flight. */
+/** «Вниз»: the chat is live again */
+export function toBottom(): Promise<void> {
+  return cur ? leaveHistory(cur) : Promise.resolve();
+}
+
+/** A wheel step xterm reported for the pane (a swipe or a mouse wheel): sent as is, counted for «Вниз». */
+function wheelStep(c: Current, data: string, dir: 'up' | 'down'): void {
+  if (useTerm.getState().state !== 'live') return;
+  if (dir === 'up') {
+    c.wheelUp = Math.min(WHEEL_MAX, c.wheelUp + 1);
+    c.wheelSeq = data;
+  } else {
+    c.wheelUp = Math.max(0, c.wheelUp - 1);
+  }
+  useTerm.getState().set({ scrolled: c.wheelUp > 0 });
+  send(c, data);
+}
+
+/** tmux copy-mode through the agent (tmux without `mouse on`). lines > 0: older (the finger moves down), < 0: newer.
+ * Requests are merged while one is in flight. */
 export function scrollBy(lines: number): void {
   const c = cur;
   if (!c || !lines || useTerm.getState().state !== 'live') return;
@@ -156,8 +197,39 @@ export function scrollBy(lines: number): void {
   void flush();
 }
 
-/** the menu on screen, read from the visible rows after output settles */
-function readMenu(c: Current): void {
+/** the height of a terminal row in CSS px, 0 before the first render */
+function cellHeight(term: Terminal): number {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return ((term as any)._core?._renderService?.dimensions?.css?.cell?.height as number | undefined) ?? 0;
+}
+
+/** the answer buttons' height (0: none); they cover the bottom of the terminal */
+let answersPx = 0;
+
+export function setAnswersHeight(px: number): void {
+  answersPx = px;
+  if (cur) lift(cur);
+}
+
+/** The answer buttons cover the bottom of the terminal, and tmux keeps its size: a resize makes Claude Code clear the
+ * screen and draw it again, a menu read in between hid the buttons, the terminal grew back, and the buttons came and
+ * went in a loop. The terminal moves up only as far as needed to keep its text and cursor above the buttons: blank rows
+ * at the bottom give way first, then the top rows, the way tmux shrinks a pane. */
+function lift(c: Current): void {
+  const el = c.term.element;
+  let px = 0;
+  if (answersPx && el) {
+    const hide = hiddenStatus();
+    const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
+    const textBottom = pad + (c.term.rows - hide.lines - c.blankRows) * cellHeight(c.term);
+    px = Math.max(0, Math.ceil(textBottom - (c.host.clientHeight - answersPx)));
+  }
+  c.host.style.transform = px ? `translateY(${-px}px)` : '';
+}
+
+/** The screen after output settles: the menu on it and the blank rows at the bottom. A menu gone right after a resize
+ * (the keyboard, a turn of the phone) keeps its buttons until the redraw had its time, then the screen is read again. */
+function readScreen(c: Current, delay = 120): void {
   if (c.menuTimer) window.clearTimeout(c.menuTimer);
   c.menuTimer = window.setTimeout(() => {
     c.menuTimer = null;
@@ -165,21 +237,52 @@ function readMenu(c: Current): void {
     const lines: string[] = [];
     for (let y = buf.viewportY; y < buf.viewportY + c.term.rows; y++)
       lines.push(buf.getLine(y)?.translateToString(true) ?? '');
+    const hide = hiddenStatus();
+    const first = hide.top ? hide.lines : 0;
+    const end = hide.top ? lines.length : lines.length - hide.lines;
+    let last = Math.min(Math.max(buf.cursorY, first), end - 1);
+    for (let y = end - 1; y > last; y--)
+      if (lines[y]!.trim()) {
+        last = y;
+        break;
+      }
+    c.blankRows = Math.max(0, end - 1 - last);
+    lift(c);
     const menu = menuOptions(lines);
     const prev = useTerm.getState().menu;
+    const wait = c.resizedAt + REDRAW_GRACE - Date.now();
+    if (!menu.length && prev.length && wait > 0) return readScreen(c, wait);
     if (JSON.stringify(menu) !== JSON.stringify(prev)) useTerm.getState().set({ menu });
-  }, 120);
+  }, delay);
 }
 
-/** A swipe on the terminal scrolls the history instead of reaching xterm, which would turn it into arrow keys (in
+/** Scroll the chat by lines (> 0: older), at a point on the terminal. When tmux asks for the mouse (`mouse on`), xterm
+ * reports wheel steps, the way a mouse wheel scrolls the chat on the PC, and tmux decides: an app that takes the mouse
+ * gets them (Claude Code's fullscreen mode draws on the alternate screen and leaves tmux no history to scroll),
+ * otherwise tmux scrolls its own history in copy-mode. Without the mouse: copy-mode through the agent. */
+function scrollAt(c: Current, lines: number, x: number, y: number): void {
+  const el = c.term.element;
+  if (c.term.modes.mouseTrackingMode === 'none' || !el) return scrollBy(lines);
+  for (let i = 0; i < Math.abs(lines); i++)
+    el.dispatchEvent(
+      new WheelEvent('wheel', {
+        deltaY: lines > 0 ? -1 : 1,
+        deltaMode: WheelEvent.DOM_DELTA_LINE,
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+}
+
+/** A swipe on the terminal scrolls the chat instead of reaching xterm, which would turn it into arrow keys (in
  * tmux's alternate screen) and walk Claude Code's prompt history. A tap without movement still focuses it. */
 function wireGestures(c: Current): () => void {
   let lastY: number | null = null;
   let acc = 0;
   let moved = false;
-  const cellH = () =>
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    ((c.term as any)._core?._renderService?.dimensions?.css?.cell?.height as number | undefined) || 16;
+  const cellH = () => cellHeight(c.term) || 16;
   const start = (e: TouchEvent) => {
     if (e.touches.length !== 1) return;
     lastY = e.touches[0]!.clientY;
@@ -189,14 +292,14 @@ function wireGestures(c: Current): () => void {
   };
   const move = (e: TouchEvent) => {
     if (lastY === null || e.touches.length !== 1) return;
-    const y = e.touches[0]!.clientY;
-    acc += y - lastY;
-    lastY = y;
+    const t = e.touches[0]!;
+    acc += t.clientY - lastY;
+    lastY = t.clientY;
     if (Math.abs(acc) > 6) moved = true;
     const lines = Math.trunc(acc / cellH());
     if (lines) {
       acc -= lines * cellH();
-      scrollBy(lines);
+      scrollAt(c, lines, t.clientX, t.clientY);
     }
     e.preventDefault();
     e.stopPropagation();
@@ -213,8 +316,10 @@ function wireGestures(c: Current): () => void {
   c.host.addEventListener('touchstart', start, opts);
   c.host.addEventListener('touchmove', move, opts);
   c.host.addEventListener('touchend', end, opts);
-  // a mouse wheel (the browser dev mode, a mouse on the phone): the same history
+  // a mouse wheel (the browser dev mode, a mouse on the phone) and the swipe's steps: xterm reports them while tmux
+  // asks for the mouse, otherwise copy-mode through the agent
   c.term.attachCustomWheelEventHandler((e) => {
+    if (c.term.modes.mouseTrackingMode !== 'none') return true;
     if (e.deltaY) scrollBy(e.deltaY < 0 ? 3 : -3);
     return false;
   });
@@ -227,6 +332,8 @@ function wireGestures(c: Current): () => void {
 
 /** keys typed into the terminal (direct mode) or sent by the key row; Ctrl from the key row applies once */
 function input(data: string): void {
+  const dir = wheelReport(data);
+  if (dir && cur) return wheelStep(cur, data, dir);
   const t = useTerm.getState();
   if (t.ctrl && data.length === 1) {
     t.set({ ctrl: false });
@@ -315,10 +422,13 @@ function fit(): { cols: number; rows: number } {
       const hide = hiddenStatus();
       if (d && Number.isFinite(d.cols) && Number.isFinite(d.rows)) {
         const rows = d.rows + hide.lines;
-        if (d.cols !== term.cols || rows !== term.rows) term.resize(d.cols, rows);
+        if (d.cols !== term.cols || rows !== term.rows) {
+          term.resize(d.cols, rows);
+          cur.resizedAt = Date.now();
+          lift(cur);
+        }
       }
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const cellH: number = (term as any)._core?._renderService?.dimensions?.css?.cell?.height ?? 0;
+      const cellH = cellHeight(term);
       const screen = term.element?.querySelector<HTMLElement>('.xterm-screen');
       if (screen) {
         const px = hide.lines * cellH;
@@ -403,7 +513,11 @@ export function mountTerminal(host: HTMLElement, session: string): () => void {
     opening: false,
     scrollPending: 0,
     scrolling: false,
+    wheelUp: 0,
+    wheelSeq: null,
     menuTimer: null,
+    resizedAt: 0,
+    blankRows: 0,
     dispose: [],
   };
   cur = c;
@@ -421,7 +535,7 @@ export function mountTerminal(host: HTMLElement, session: string): () => void {
       const n = data.byteLength;
       term.write(data, () => {
         ack(n);
-        readMenu(c);
+        readScreen(c);
       });
     }),
     on('term.exit', ({ tabId }) => {
@@ -462,11 +576,11 @@ export function mountTerminal(host: HTMLElement, session: string): () => void {
     for (const d of c.dispose) d();
     if (c.ackTimer) window.clearTimeout(c.ackTimer);
     if (c.menuTimer) window.clearTimeout(c.menuTimer);
-    // leaving the chat with the history scrolled: the PC's view of the pane must not stay in copy-mode
-    if (useTerm.getState().scrolled)
-      void agent('pane_scroll', { session: c.session, action: 'cancel' }).catch(() => undefined);
-    void invoke('term.close', { tabId: c.tabId });
+    // leaving the chat scrolled up: the PC shows the same pane, it must not stay scrolled (or in copy-mode)
+    if (useTerm.getState().scrolled) void leaveHistory(c);
+    void enqueue(() => invoke('term.close', { tabId: c.tabId }));
     term.dispose();
+    host.style.transform = '';
     if (cur === c) cur = null;
   };
 }

@@ -12,7 +12,7 @@ import {
   SendHorizontal,
   Square,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { CLAUDE_MODELS } from '@shared/protocol';
 import type { ClaudeProc, Session } from '@shared/model';
@@ -32,6 +32,7 @@ import {
   openChannel,
   pressKey,
   sendText,
+  setAnswersHeight,
   setDirect,
   setKeys,
   toBottom,
@@ -100,16 +101,32 @@ function ToBottom() {
   );
 }
 
-/** The menu on screen as buttons with its own wording; a digit picks the option in Claude Code, without Enter. */
+/** The menu on screen as buttons with its own wording; a digit picks the option in Claude Code, without Enter. The
+ * buttons cover the bottom of the terminal and take no rows from tmux: the terminal moves up instead (terminal.ts,
+ * `lift`). */
 function Answers() {
   const menu = useTerm((s) => s.menu);
   const live = useTerm((s) => s.state === 'live');
-  if (!live || !menu.length) return null;
+  const box = useRef<HTMLDivElement>(null);
+  const shown = live && menu.length > 0;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!shown || !el) return;
+    const ro = new ResizeObserver(() => setAnswersHeight(el.offsetHeight));
+    ro.observe(el);
+    setAnswersHeight(el.offsetHeight);
+    return () => {
+      ro.disconnect();
+      setAnswersHeight(0);
+    };
+  }, [shown]);
+  if (!shown) return null;
   return (
     <div
+      ref={box}
       role="group"
       aria-label={m.chat.answers}
-      className="max-h-[40dvh] shrink-0 overflow-y-auto border-t border-line bg-surface py-1"
+      className="relative max-h-[min(40dvh,70%)] shrink-0 overflow-y-auto border-t border-line bg-surface py-1"
       data-testid="answers"
     >
       {menu.map((o) => (
@@ -464,12 +481,15 @@ export function Chat({ session, chatId }: { session: string; chatId: string | nu
           <Ellipsis size={22} strokeWidth={1.75} aria-hidden />
         </IconButton>
       </header>
-      <div className="relative min-h-0 flex-1 overflow-hidden bg-base">
+      <div className="relative flex min-h-0 flex-1 flex-col justify-end overflow-hidden bg-base">
         <div ref={host} className="absolute inset-0" data-testid="terminal" />
+        {/* «Вниз» sits just above the answer buttons */}
+        <div className="relative">
+          <ToBottom />
+        </div>
+        <Answers />
         <TermOverlay />
-        <ToBottom />
       </div>
-      <Answers />
       {(keys || direct) && <KeyRow />}
       <Composer />
       {sheet === 'commands' && <ChatSheet c={live ? c : null} />}

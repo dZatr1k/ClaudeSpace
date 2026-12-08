@@ -69,7 +69,7 @@ def evaluate(n):
     cs, mreq, msoft, live_ids = check_chats(n)
     probs, level = [], 'ok'
     if cs:
-        half = max(1, (len(cs) + 1) // 2)
+        half = len(cs) // 2 + 1                  # a strict majority: one odd chat out of two is not a format change
         bad_req = [f for f, m in mreq.items() if m >= half]
         bad_soft = [f for f, m in msoft.items() if m == len(cs)]
         if bad_req:
@@ -164,7 +164,7 @@ def full():
     fields = []
     for f in REQUIRED + SOFT:
         m = (det['mreq'] if f in REQUIRED else det['msoft']).get(f, 0)
-        lv = 'ok' if m == 0 else ('fail' if f in REQUIRED and m >= max(1, (n + 1) // 2) else 'warn')
+        lv = 'ok' if m == 0 else ('fail' if f in REQUIRED and m >= n // 2 + 1 else 'warn')
         opened = sum(1 for c in cs if c['sid'] in det['live_ids'] and not c['found'].get(f)) if f == 'cost' else 0
         fields.append({'key': f, 'label': FIELD_RU[f], 'level': lv, 'found': n - m - opened, 'total': n,
                        **({'note': f'{opened} в открытых чатах ещё не записано'} if opened else {})})
