@@ -1,6 +1,10 @@
 # Changelog
 
 ## 0.7.14
+App:
+- The sign-in dialog of a Claude Code account says where the six-digit code from claude.ai's e-mail goes: into the
+  sign-in window, not into the dialog's code field (which takes the long code shown after Authorize).
+
 Release:
 - A new version is published only when its update files are uploaded. Until now the release went public a minute or
   two before `latest.yml`, and an update check in that window said «релизы не найдены (404)». The release workflow
