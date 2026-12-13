@@ -63,7 +63,9 @@ def _homes():
 
 def is_denied(path):
     """True for files the agent must never open: Claude credentials, local settings (Telegram token),
-    prompt history, per-session keys and anything under ~/.ssh. Checked for $HOME and the passwd home."""
+    prompt history, per-session keys and anything under ~/.ssh. Checked for $HOME and the passwd home.
+    .credentials* is closed in any folder of the home, not only ~/.claude: a second Claude Code account keeps its
+    login in its own CLAUDE_CONFIG_DIR (BACKLOG 23)."""
     if isinstance(path, bytes):
         path = os.fsdecode(path)
     if not isinstance(path, str) or not path:
@@ -77,6 +79,8 @@ def is_denied(path):
         ssh = os.path.join(home, '.ssh')
         cd = os.path.join(home, '.claude')
         if rp == ssh or rp.startswith(ssh + os.sep):
+            return True
+        if name.startswith('.credentials') and rp.startswith(home + os.sep):
             return True
         if parent == cd and (name in DENY_FILES or name.startswith('.credentials')):
             return True

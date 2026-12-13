@@ -29,6 +29,10 @@ class DenyListTest(unittest.TestCase):
         h = self.fh.home
         self.assertTrue(paths.is_denied(os.path.join(h, '.ssh')))
         self.assertTrue(paths.is_denied(os.path.join(h, '.claude', '.credentials.json.bak')))
+        # another account's CLAUDE_CONFIG_DIR (BACKLOG 23) and any other folder in the home
+        self.assertTrue(paths.is_denied(os.path.join(h, '.claude-accounts', 'second', '.credentials.json')))
+        self.assertTrue(paths.is_denied(os.path.join(h, 'projects', 'Alpha', '.credentials')))
+        self.assertFalse(paths.is_denied(os.path.join(h, '.claude-accounts', 'second', 'settings.json')))
         self.assertTrue(paths.is_denied(os.path.join(h, 'projects', '..', '.ssh', 'id_rsa')))
         self.assertFalse(paths.is_denied(os.path.join(h, '.claude', 'sessions', '1.json')))
         self.assertFalse(paths.is_denied(os.path.join(h, '.claude', 'projects', 'x', 'y.jsonl')))
