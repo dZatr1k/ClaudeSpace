@@ -34,7 +34,7 @@ import { APP_ID } from '../shared/app';
 import { launchRdp, launchVsCode, loadSound } from './launch';
 import { defaultConfigPath, listHosts, readConfig, resolveHost } from './ssh/config';
 import { methodSchemas } from '../shared/protocol';
-import type { Usage } from '../shared/model';
+import type { Limits, Usage } from '../shared/model';
 
 if (process.env.CLAUDESPACE_USER_DATA) app.setPath('userData', process.env.CLAUDESPACE_USER_DATA);
 const dev = !app.isPackaged;
@@ -244,8 +244,9 @@ const handlers: Handlers = {
     if (!parsed.success) return { ok: false, error: { code: 'bad_request', message: 'неверные параметры' } };
     try {
       const result = await conn.call(method, parsed.data, methodTimeout(method as Method));
-      if (method === 'usage') {
-        cache.usage = result as Usage;
+      if (method === 'usage' || method === 'limits') {
+        if (method === 'usage') cache.usage = result as Usage;
+        else cache.limits = result as Limits;
         store.saveSnapshot(cache.toSnapshot());
       }
       return { ok: true, result: result as never };

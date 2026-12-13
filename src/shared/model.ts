@@ -117,6 +117,39 @@ export interface Usage {
   error?: string;
 }
 
+/** One subscription limit as Claude Code's /usage shows it (agent `limits`, limits.py, BACKLOG 24). */
+export interface LimitItem {
+  /** session (the 5-hour window), weekly_all, weekly_opus, weekly_sonnet…; an unknown kind is shown by its id */
+  kind: string;
+  group: string | null;
+  /** 0-100 (can pass 100 with extra usage) */
+  percent: number;
+  /** when the limit resets (ms), rounded to the minute */
+  resetsAt: number | null;
+  severity: 'normal' | 'warning' | 'critical';
+  active: boolean;
+  scope: string | null;
+}
+
+export type LimitsError =
+  'no_login' | 'expired' | 'denied' | 'http' | 'network' | 'format' | 'bad_dir' | 'helper';
+
+export interface Limits {
+  /** the last check succeeded */
+  ok: boolean;
+  /** subscriptionType from Claude Code's login: pro, max… */
+  plan: string | null;
+  tier: string | null;
+  /** the last good limits; when ok is false they are older, see at */
+  items: LimitItem[];
+  /** when items were read (ms); null: never */
+  at: number | null;
+  /** the last attempt (ms) */
+  checkedAt: number;
+  error?: LimitsError;
+  detail?: string;
+}
+
 export interface DoctorField {
   key: string;
   label: string;
@@ -264,5 +297,7 @@ export interface Snapshot {
   system: SystemStats | null;
   doctor: DoctorWarning | null;
   usage: Usage | null;
+  /** absent in snapshots written before 0.7.13 */
+  limits?: Limits | null;
   hello: Hello | null;
 }

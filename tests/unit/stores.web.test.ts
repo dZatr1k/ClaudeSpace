@@ -30,6 +30,7 @@ const base: DataState = {
   system: null,
   doctor: null,
   usage: null,
+  limits: null,
   hello: null,
   stale: true,
   staleAt: null,

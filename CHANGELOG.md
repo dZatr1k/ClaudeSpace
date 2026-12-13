@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.13
+App:
+- Real subscription limits, the same numbers as `/usage` in Claude Code. «Расход» opens with a «Лимиты подписки»
+  section: the plan, and a tile per limit (the 5-hour window, the week, and per-model weekly limits where the plan
+  has them) with the percent used and when it resets. A bar turns yellow from 75 % and red from 90 %, with a warning
+  sign next to the percent. The status bar shows «5 ч: 7% · неделя: 1%» instead of ccusage's token count, and lists
+  every limit in its tooltip.
+- The «До сброса» tile of the current window now shows the real reset time. ccusage starts its blocks on the hour and
+  ends them 5 hours later, which can be hours away from the actual reset (BACKLOG 17). Without the limits it says the
+  time is approximate.
+- When the limits cannot be read (Claude Code is not logged in, its token expired, no network), the section says why
+  and what to do, and keeps the last numbers with their time. A limit whose reset time has passed shows 0 %.
+
+Agent:
+- New method `limits`. The agent itself still never opens Claude Code's credentials: it runs `limits.py`, a separate
+  script, which reads the access token, sends it only to `api.anthropic.com/api/oauth/usage` and prints only the
+  limits. The script never prints, stores or refreshes the token; an expired token is not sent at all. The answer is
+  cached for a minute in `~/.cache/claudespace/limits.json`, shared by the PC and the phone.
+
 ## 0.7.12
 Phone (Android app, not released yet):
 - A swipe now scrolls the chat when Claude Code runs in its fullscreen mode (`"tui": "fullscreen"`). That mode draws

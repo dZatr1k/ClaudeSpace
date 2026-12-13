@@ -1,16 +1,30 @@
-// «Расход»: the current 5-hour window (tokens, time to reset, pace, projection) and the period's usage by day,
-// project and model. One measure (tokens), one hue; values in text tokens, the bar only carries magnitude.
-// Data: agent usage_report (ccusage daily --breakdown, session, blocks; cached 2 min).
-import { RefreshCw } from 'lucide-react';
+// «Расход»: the subscription limits (what /usage in Claude Code shows), the current 5-hour window (tokens, time to
+// reset, pace, projection) and the period's usage by day, project and model. One measure (tokens), one hue; values in
+// text tokens, the bar only carries magnitude. A limit's bar turns yellow or red only with a warning sign next to it.
+// Data: agent limits (limits.py, cached 1 min, BACKLOG 24) and usage_report (ccusage daily --breakdown, session,
+// blocks; cached 2 min).
+import { CircleAlert, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UsageDay, UsageReport as Report } from '@shared/protocol';
 import { agent } from '../../bridge';
 import { t } from '../../i18n/ru';
 import { axisTokens, formatModel, formatTokens } from '../../lib/format';
+import {
+  formatPct,
+  formatStamp,
+  planLabel,
+  resetText,
+  sessionReset,
+  shown,
+  type ShownLimit,
+} from '../../lib/limits';
 import { useConn } from '../../stores/conn';
+import { useData } from '../../stores/data';
 import { Button } from '../ui/Button';
 
 const U = () => t.usage;
+const L = () => t.limits;
+const WINDOW_MS = 5 * 3_600_000;
 type Period = 7 | 14 | 30;
 const usd = (n: number) => `$${n >= 100 ? Math.round(n) : n.toFixed(2)}`;
 
@@ -34,14 +48,16 @@ function Tile({
   children,
 }: {
   label: string;
-  value: string;
+  value: React.ReactNode;
   sub?: string;
   children?: React.ReactNode;
 }) {
   return (
     <div className="min-w-0 rounded-[8px] border border-line bg-base px-3 py-2.5">
       <div className="text-[12px] text-muted">{label}</div>
-      <div className="tnum mt-0.5 text-[20px] font-semibold leading-tight">{value}</div>
+      <div className="tnum mt-0.5 flex items-center gap-1.5 text-[20px] font-semibold leading-tight">
+        {value}
+      </div>
       {sub && <div className="tnum mt-0.5 truncate text-[12px] text-faint">{sub}</div>}
       {children}
     </div>
@@ -50,19 +66,24 @@ function Tile({
 
 function Window({ r }: { r: Extract<Report, { ok: true }> }) {
   const a = r.active;
+  // ccusage starts its blocks on the hour and ends them 5 hours later, which is not when the limit resets
+  // (BACKLOG 17): the session limit's reset time is exact, so it wins when the agent could read it
+  const real = sessionReset(useData((d) => d.limits));
   if (!a)
     return (
       <p className="rounded-[8px] border border-line bg-base px-3 py-3 text-[13px] text-muted">
         {U().noWindow}
       </p>
     );
-  const span = a.end - a.start;
-  const elapsed = Math.min(1, Math.max(0, (Date.now() - a.start) / span));
-  const left = `${Math.floor(a.leftMin / 60)} ч ${String(a.leftMin % 60).padStart(2, '0')} мин`;
+  const end = real ?? a.end;
+  const start = real ? real - WINDOW_MS : a.start;
+  const leftMin = real ? Math.max(0, Math.ceil((real - Date.now()) / 60_000)) : a.leftMin;
+  const elapsed = Math.min(1, Math.max(0, (Date.now() - start) / (end - start)));
+  const left = `${Math.floor(leftMin / 60)} ч ${String(leftMin % 60).padStart(2, '0')} мин`;
   return (
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="usage-window">
       <Tile label={U().inWindow} value={formatTokens(a.tokens)} sub={U().apiPrice(usd(a.costUsd))} />
-      <Tile label={U().resetIn} value={left} sub={U().resetAt(hhmm(a.end))}>
+      <Tile label={U().resetIn} value={left} sub={real ? U().resetAt(hhmm(end)) : U().resetApprox(hhmm(end))}>
         <div
           className="mt-1.5 h-1 overflow-hidden rounded-full bg-hover"
           role="progressbar"
@@ -85,6 +106,118 @@ function Window({ r }: { r: Extract<Report, { ok: true }> }) {
         sub={a.projectedCostUsd ? U().apiPrice(usd(a.projectedCostUsd)) : undefined}
       />
     </div>
+  );
+}
+
+const BAR: Record<ShownLimit['severity'], string> = {
+  normal: 'bg-accent',
+  warning: 'bg-st-waiting',
+  critical: 'bg-st-error',
+};
+
+function LimitTile({ s, now }: { s: ShownLimit; now: number }) {
+  const Icon = s.severity === 'critical' ? CircleAlert : s.severity === 'warning' ? TriangleAlert : null;
+  return (
+    <Tile
+      label={s.label}
+      value={
+        <>
+          {formatPct(s.percent)}
+          {Icon && (
+            <Icon
+              size={16}
+              className={s.severity === 'critical' ? 'text-st-error' : 'text-st-waiting'}
+              aria-label={s.severity === 'critical' ? L().critical : L().warning}
+            />
+          )}
+        </>
+      }
+      sub={resetText(s, now)}
+    >
+      <div
+        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-hover"
+        role="progressbar"
+        aria-label={L().used(s.label)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(Math.min(100, s.percent))}
+      >
+        <div
+          className={`h-full rounded-full ${BAR[s.severity]}`}
+          style={{ width: `${Math.min(100, s.percent)}%` }}
+        />
+      </div>
+    </Tile>
+  );
+}
+
+function LimitsSection() {
+  const online = useConn((c) => c.state.kind === 'online');
+  const limits = useData((d) => d.limits);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(async (maxAge: number) => {
+    setBusy(true);
+    try {
+      useData.getState().setLimits(await agent('limits', { maxAge }));
+      setErr(null);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (online) void load(60);
+  }, [online, load]);
+  const now = Date.now();
+  const plan = limits ? planLabel(limits.plan, limits.tier) : null;
+  const list = (limits?.items ?? []).map((i) => shown(i, now));
+  const problem =
+    limits && !limits.ok
+      ? [
+          L().errors[limits.error ?? 'helper'] ?? L().errors.helper,
+          limits.detail && (limits.error === 'http' || limits.error === 'network')
+            ? `(${limits.detail})`
+            : '',
+          list.length && limits.at ? L().shownFrom(formatStamp(limits.at, now)) : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : null;
+  return (
+    <section data-testid="usage-limits">
+      <div className="mb-2 flex items-center gap-2">
+        <h3 className="text-[13px] font-semibold">{L().title}</h3>
+        {plan && <span className="text-[12px] text-muted">{plan}</span>}
+        <span className="flex-1" />
+        {limits?.at && <span className="text-[12px] text-faint">{L().at(formatStamp(limits.at, now))}</span>}
+        <Button small onClick={() => void load(0)} disabled={busy || !online} title={L().refresh}>
+          <RefreshCw size={12} className={busy ? 'anim-spin' : ''} aria-hidden />
+          {t.system.refresh}
+        </Button>
+      </div>
+      {problem && (
+        <p className="mb-2 flex items-start gap-1.5 text-[12px] leading-snug text-st-waiting" role="status">
+          <TriangleAlert size={13} className="mt-px shrink-0" aria-hidden />
+          <span>{problem}</span>
+        </p>
+      )}
+      {list.length > 0 ? (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {list.map((s) => (
+            <LimitTile key={`${s.item.kind}:${s.item.scope ?? ''}`} s={s} now={now} />
+          ))}
+        </div>
+      ) : (
+        !limits && (
+          <p className="text-[13px] text-muted" role="status">
+            {err ? t.info.failed(err) : online ? L().loading : t.system.offline}
+          </p>
+        )
+      )}
+      {list.length > 0 && <p className="mt-2 text-[12px] leading-snug text-faint">{L().note}</p>}
+    </section>
   );
 }
 
@@ -251,6 +384,15 @@ function Bars({
 }
 
 export function UsageReportPane() {
+  return (
+    <div className="space-y-5">
+      <LimitsSection />
+      <CcusageReport />
+    </div>
+  );
+}
+
+function CcusageReport() {
   const online = useConn((c) => c.state.kind === 'online');
   const [period, setPeriod] = useState<Period>(7);
   const [r, setR] = useState<Report | null>(null);

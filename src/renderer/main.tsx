@@ -146,15 +146,34 @@ async function init() {
     );
   };
   const usageStale = () => Date.now() - (useData.getState().usage?.at ?? 0) >= USAGE_EVERY;
+  // subscription limits (BACKLOG 24): one small request to Anthropic through the agent's limits.py, cached by the
+  // agent for a minute, so the PC and the phone together ask at most once a minute. Every 2 minutes while shown.
+  const LIMITS_EVERY = 2 * 60_000;
+  const refreshLimits = () => {
+    if (useConn.getState().state.kind !== 'online') return;
+    agent('limits', { maxAge: 60 }).then(
+      (l) => useData.getState().setLimits(l),
+      () => undefined,
+    );
+  };
+  const limitsStale = () => Date.now() - (useData.getState().limits?.checkedAt ?? 0) >= LIMITS_EVERY;
   useConn.subscribe((c, p) => {
-    if (c.state.kind === 'online' && p.state.kind !== 'online') refreshUsage(USAGE_EVERY / 1000);
+    if (c.state.kind === 'online' && p.state.kind !== 'online') {
+      refreshUsage(USAGE_EVERY / 1000);
+      refreshLimits();
+    }
   });
   refreshUsage(USAGE_EVERY / 1000);
+  refreshLimits();
   setInterval(() => {
     if (!document.hidden) refreshUsage();
   }, USAGE_EVERY);
+  setInterval(() => {
+    if (!document.hidden) refreshLimits();
+  }, LIMITS_EVERY);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && usageStale()) refreshUsage();
+    if (!document.hidden && limitsStale()) refreshLimits();
   });
 
   // persist workspace (debounced in main)

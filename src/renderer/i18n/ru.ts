@@ -509,6 +509,7 @@ export const ru = {
     inWindow: 'Токены в окне',
     resetIn: 'До сброса',
     resetAt: (t: string) => `сброс в ${t}`,
+    resetApprox: (t: string) => `сброс примерно в ${t}, по ccusage`,
     windowElapsed: 'Сколько окна прошло',
     pace: 'Темп',
     perMin: (n: string) => `${n}/мин`,
@@ -528,6 +529,45 @@ export const ru = {
     chats: (n: number) => `чатов: ${n}`,
     empty: 'За этот период данных нет.',
     note: 'Токены считаются вместе с чтением из кэша, как в ccusage. Суммы в $ показывают цену по тарифам API, это не списание с подписки. Прогноз к концу окна строит ccusage по текущему темпу.',
+  },
+  limits: {
+    title: 'Лимиты подписки',
+    kinds: {
+      session: 'Окно 5 часов',
+      weekly_all: 'Неделя, все модели',
+      weekly_opus: 'Неделя, Opus',
+      weekly_sonnet: 'Неделя, Sonnet',
+    } as Record<string, string>,
+    shortSession: '5 ч',
+    shortWeek: 'неделя',
+    used: (label: string) => `${label}: израсходовано`,
+    resetAt: (when: string) => `сброс ${when}`,
+    resetIn: (left: string) => `через ${left}`,
+    resetDone: (when: string) => `сброшен ${when}`,
+    at: (when: string) => `обновлено в ${when}`,
+    refresh: 'Обновить лимиты',
+    warning: 'близко к лимиту',
+    critical: 'лимит почти исчерпан',
+    loading: 'Спрашиваю лимиты у Anthropic…',
+    shownFrom: (when: string) => `Показаны данные на ${when}.`,
+    errors: {
+      no_login:
+        'Claude Code на VM не вошёл в аккаунт, поэтому лимиты не видны. Войдите в Claude Code командой /login.',
+      expired:
+        'Токен входа Claude Code истёк. Claude Code обновит его при следующем запросе, тогда обновятся и лимиты.',
+      denied:
+        'Anthropic не отдаёт лимиты для этого входа. Выйдите и снова войдите в Claude Code: /logout, затем /login.',
+      http: 'Сервер Anthropic ответил ошибкой. Попробуйте обновить позже.',
+      network: 'С VM нет связи с api.anthropic.com.',
+      format:
+        'Anthropic прислал лимиты в незнакомом виде, их не удалось прочитать. Нужна новая версия ClaudeSpace.',
+      bad_dir: 'Папка настроек Claude Code лежит вне домашней папки, лимиты для неё не читаются.',
+      helper: 'Проверка лимитов не запустилась на VM. Переподключитесь: приложение переустановит агент.',
+    } as Record<string, string>,
+    tip: (plan: string, lines: string[], at: string) =>
+      [`${plan ? `Лимиты подписки ${plan}` : 'Лимиты подписки'}, ${at}:`, ...lines].join('\n'),
+    tipLine: (label: string, pct: string, reset: string) => `${label}: ${pct}${reset ? `, ${reset}` : ''}`,
+    note: 'Лимиты те же, что показывает /usage в Claude Code: их считает Anthropic, и в них входит работа с этим аккаунтом везде, в том числе в claude.ai.',
   },
   system: {
     title: 'Система',

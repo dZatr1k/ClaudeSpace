@@ -4,6 +4,7 @@ import type {
   Chat,
   DoctorWarning,
   Hello,
+  Limits,
   Project,
   Session,
   Snapshot,
@@ -19,6 +20,8 @@ export interface DataState {
   system: SystemStats | null;
   doctor: DoctorWarning | null;
   usage: Usage | null;
+  /** subscription limits (agent limits, BACKLOG 24) */
+  limits: Limits | null;
   hello: Hello | null;
   /** lists come from the snapshot cache / last connection, not live */
   stale: boolean;
@@ -34,6 +37,7 @@ interface DataStore extends DataState {
   apply(event: string, data: unknown): void;
   markStale(): void;
   setUsage(u: Usage): void;
+  setLimits(l: Limits): void;
 }
 
 export function applyEvent(st: DataState, event: string, data: unknown): Partial<DataState> | null {
@@ -69,6 +73,7 @@ export const useData = create<DataStore>((set) => ({
   system: null,
   doctor: null,
   usage: null,
+  limits: null,
   hello: null,
   stale: true,
   staleAt: null,
@@ -83,6 +88,7 @@ export const useData = create<DataStore>((set) => ({
       system: s.system,
       doctor: s.doctor,
       usage: s.usage,
+      limits: s.limits ?? null,
       hello: s.hello,
       stale: true,
       staleAt: s.at,
@@ -95,6 +101,7 @@ export const useData = create<DataStore>((set) => ({
     }),
   markStale: () => set({ stale: true, staleAt: Date.now(), sessionsSynced: false }),
   setUsage: (u) => set({ usage: u }),
+  setLimits: (l) => set({ limits: l }),
 }));
 
 export const home = () => useData.getState().hello?.home ?? null;

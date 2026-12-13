@@ -1,7 +1,8 @@
-import { Cpu, Gauge, MessageCircleQuestion, Stethoscope } from 'lucide-react';
+import { Cpu, Gauge, MessageCircleQuestion, Stethoscope, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { t } from '../../i18n/ru';
 import { formatAgo, formatLeft, formatTokens } from '../../lib/format';
+import { statusLimits } from '../../lib/limits';
 import { useConn } from '../../stores/conn';
 import { useData } from '../../stores/data';
 import { useUi } from '../../stores/ui';
@@ -13,6 +14,7 @@ export function StatusBar() {
   const system = useData((d) => d.system);
   const doctor = useData((d) => d.doctor);
   const usage = useData((d) => d.usage);
+  const limits = useData((d) => d.limits);
   const sessions = useData((d) => d.sessions);
   const hello = useData((d) => d.hello);
   const staleAt = useData((d) => d.staleAt);
@@ -33,6 +35,14 @@ export function StatusBar() {
   const dColor =
     dLevel === 'error' ? 'text-st-error' : dLevel === 'warn' ? 'text-st-waiting' : 'text-st-idle';
   const block = usage?.block;
+  // real subscription limits when the agent could read them (BACKLOG 24), else ccusage's estimate of the window
+  const lim = statusLimits(limits);
+  const limColor =
+    lim?.severity === 'critical'
+      ? 'font-medium text-st-error'
+      : lim?.severity === 'warning'
+        ? 'font-medium text-st-waiting'
+        : '';
   const item =
     'flex h-full items-center gap-1.5 px-2 transition-colors duration-100 hover:bg-hover hover:text-fg';
   return (
@@ -71,13 +81,22 @@ export function StatusBar() {
       <span className="h-3 w-px bg-line" />
       <button
         className={`${item} ${online ? '' : 'text-faint'}`}
-        title={staleTip ?? t.statusBar.usageTip}
+        title={staleTip ?? lim?.tip ?? t.statusBar.usageTip}
         onClick={() => useUi.getState().set({ system: 'usage' })}
+        data-testid="status-usage"
       >
-        <Gauge size={13} aria-hidden />
-        {block
-          ? t.statusBar.usageWindow(formatTokens(block.tokens), formatLeft(block.leftMin))
-          : t.statusBar.noUsage}
+        {lim && lim.severity !== 'normal' ? (
+          <TriangleAlert size={13} className={limColor} aria-hidden />
+        ) : (
+          <Gauge size={13} aria-hidden />
+        )}
+        {lim ? (
+          <span className={limColor}>{lim.text}</span>
+        ) : block ? (
+          t.statusBar.usageWindow(formatTokens(block.tokens), formatLeft(block.leftMin))
+        ) : (
+          t.statusBar.noUsage
+        )}
       </button>
       <span className="flex-1" />
       <PcLinkIndicator className={item} />

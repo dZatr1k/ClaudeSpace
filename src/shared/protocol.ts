@@ -7,6 +7,7 @@ import type {
   DoctorWarning,
   GitDetails,
   Hello,
+  Limits,
   Project,
   Session,
   SessionDetails,
@@ -62,6 +63,7 @@ export const methodSchemas = {
   rename_chat: z.object({ chatId, title: z.string().max(200).nullable() }).strict(),
   create_project: z.object({ path, gitInit: z.boolean().optional() }).strict(),
   usage: z.object({ maxAge: z.number().int().min(0).max(86400).optional() }).strict(),
+  limits: z.object({ maxAge: z.number().int().min(0).max(86400).optional() }).strict(),
   usage_report: z
     .object({
       days: z.union([z.literal(7), z.literal(14), z.literal(30)]).optional(),
@@ -193,6 +195,7 @@ export interface MethodResults {
   rename_chat: { chat: Chat };
   create_project: { project: Project };
   usage: Usage;
+  limits: Limits;
   usage_report: UsageReport;
   doctor: Doctor;
   system: SystemStats;
@@ -451,6 +454,7 @@ export function methodTimeout(m: Method): number {
     m === 'system' ||
     m === 'worktree_create' ||
     m === 'usage_report' ||
+    m === 'limits' ||
     m === 'worktree_remove'
   )
     return 30_000;

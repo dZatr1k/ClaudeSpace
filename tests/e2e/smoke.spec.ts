@@ -5,6 +5,8 @@ import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, TMUX_SOCKET, ensureBundle, killTmux, makeFakeHome, tmux } from '../integration/helpers';
@@ -14,6 +16,9 @@ import type {} from '../../src/preload/api';
 const SHOTS = join(ROOT, 'docs', 'screenshots');
 let fh: FakeHome;
 let ud: string;
+let limitsServer: Server | null = null;
+let limitsUrl = '';
+let limitsStatus = 200;
 
 async function launch(): Promise<{ app: ElectronApplication; win: Page; errors: string[] }> {
   const app = await electron.launch({
@@ -26,6 +31,7 @@ async function launch(): Promise<{ app: ElectronApplication; win: Page; errors: 
       CLAUDESPACE_USER_DATA: ud,
       TMUX: '',
       CSAGENT_HOSTNAME: 'vm',
+      CLAUDESPACE_LIMITS_URL: limitsUrl,
     } as Record<string, string>,
   });
   const win = await app.firstWindow();
@@ -43,7 +49,7 @@ async function setTheme(win: Page, theme: 'dark' | 'light') {
   await win.waitForTimeout(300);
 }
 
-test.beforeAll(() => {
+test.beforeAll(async () => {
   test.skip(!process.env.DISPLAY, 'needs an X display');
   ensureBundle();
   killTmux();
@@ -99,9 +105,52 @@ test.beforeAll(() => {
   writeFileSync(join(fh.home, '.local', 'bin', 'ccusage'), `#!/bin/sh\ncat "$HOME/fake-ccusage/$1.json"\n`, {
     mode: 0o755,
   });
+  // subscription limits (BACKLOG 24): a fake login and a local stand-in for api.anthropic.com/api/oauth/usage
+  // (limits.py honours CLAUDESPACE_LIMITS_URL only for http://127.0.0.1). The 5-hour window resets 45 minutes
+  // before ccusage's block ends, as it does for real (BACKLOG 17): the «До сброса» tile must take the real time.
+  writeFileSync(
+    join(fh.home, '.claude', '.credentials.json'),
+    JSON.stringify({
+      claudeAiOauth: {
+        accessToken: 'sk-e2e-token',
+        expiresAt: now + 8 * 3_600_000,
+        subscriptionType: 'max',
+        rateLimitTier: 'default_claude_max_5x',
+      },
+    }),
+  );
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const answer = {
+    limits: [
+      {
+        kind: 'session',
+        group: 'session',
+        percent: 34,
+        percent_precise: 34.2,
+        severity: 'normal',
+        resets_at: iso(now + 165 * 60_000),
+        is_active: true,
+      },
+      {
+        kind: 'weekly_all',
+        group: 'weekly',
+        percent: 81,
+        severity: 'warning',
+        resets_at: iso(now + 2 * 86_400_000 + 3 * 3_600_000),
+        is_active: false,
+      },
+    ],
+  };
+  limitsServer = createServer((_req, res) => {
+    res.writeHead(limitsStatus, { 'Content-Type': 'application/json' });
+    res.end(limitsStatus === 200 ? JSON.stringify(answer) : '{}');
+  });
+  await new Promise<void>((r) => limitsServer?.listen(0, '127.0.0.1', r));
+  limitsUrl = `http://127.0.0.1:${(limitsServer.address() as AddressInfo).port}/api/oauth/usage`;
 });
 
 test.afterAll(() => {
+  limitsServer?.close();
   killTmux();
   fh?.cleanup();
   if (ud) rmSync(ud, { recursive: true, force: true });
@@ -479,11 +528,24 @@ test('main window, sidebar, terminal, overlays, reconnect, restore', async () =>
   await win.screenshot({ path: join(SHOTS, '20-claude-mcp.png') });
   await win.keyboard.press('Escape');
 
-  // «Расход»: the current window and the week by day, project and model (fake ccusage)
-  await win.getByRole('button', { name: /окно 5 ч/ }).click();
+  // «Расход»: subscription limits (fake endpoint), the current window and the week by day, project and model
+  // (fake ccusage)
+  const usageBtn = win.getByTestId('status-usage');
+  await expect(usageBtn).toHaveText('5 ч: 34% · неделя: 81%');
+  await usageBtn.click();
+  const lim = win.getByTestId('usage-limits');
+  await expect(lim).toContainText('Max 5x');
+  await expect(lim).toContainText('Окно 5 часов');
+  await expect(lim).toContainText(/сброс в \d\d:\d\d, через 2 ч \d+ мин/);
+  await expect(lim).toContainText('Неделя, все модели');
+  await expect(lim.getByRole('progressbar')).toHaveCount(2);
+  await expect(lim.getByLabel('близко к лимиту')).toBeVisible();
   const usage = win.getByTestId('usage-report');
   await expect(usage).toBeVisible({ timeout: 30_000 });
   await expect(win.getByTestId('usage-window')).toContainText('35.0M');
+  // the exact reset (2 h 4x min), not the end of ccusage's block (3 h 29 min)
+  await expect(win.getByTestId('usage-window')).toContainText(/2 ч \d\d мин/);
+  await expect(win.getByTestId('usage-window')).not.toContainText('примерно');
   await expect(usage).toContainText('всего 208.0M');
   await expect(usage).toContainText('Alpha');
   await expect(usage).toContainText('opus 5.5');
@@ -493,6 +555,16 @@ test('main window, sidebar, terminal, overlays, reconnect, restore', async () =>
   await setTheme(win, 'light');
   await win.screenshot({ path: join(SHOTS, '24-usage-light.png') });
   await setTheme(win, 'dark');
+  // the token stops working: the reason is shown, the last limits stay with their time
+  limitsStatus = 401;
+  await lim.getByRole('button', { name: 'Обновить' }).click();
+  await expect(lim.getByRole('status')).toContainText('Токен входа Claude Code истёк');
+  await expect(lim.getByRole('status')).toContainText(/Показаны данные на \d\d:\d\d\./);
+  await expect(lim).toContainText('34%');
+  await win.screenshot({ path: join(ROOT, 'test-results', 'usage-limits-expired.png') });
+  limitsStatus = 200;
+  await lim.getByRole('button', { name: 'Обновить' }).click();
+  await expect(lim.getByRole('status')).toHaveCount(0);
   await win.keyboard.press('Escape');
 
   // split view: two side by side; an empty pane takes the next tab opened; back to one

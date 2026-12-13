@@ -31,9 +31,9 @@ npm run dev:vm              # на этой VM (Electron с --no-sandbox, см. 
 
 | Команда | Что | Сколько |
 |---|---|---|
-| `npm run test:agent` | агент: unittest (stdlib), фейковый HOME, реальный tmux на отдельном сокете `claudespace-test-py-*` | 163 |
-| `npm run test:unit` | vitest: unit (hostkey, rpc, keymap, format, stores, terminals, settings, ports, askpass, search, tray…) + integration | 190 |
-| `npm test` | оба набора | 353 |
+| `npm run test:agent` | агент: unittest (stdlib), фейковый HOME, реальный tmux на отдельном сокете `claudespace-test-py-*` | 188 |
+| `npm run test:unit` | vitest: unit (hostkey, rpc, keymap, format, stores, terminals, settings, ports, askpass, search, tray, limits…) + integration | 206 |
+| `npm test` | оба набора | 394 |
 | `npm run mobile:core` | ядро приложения для телефона на Kotlin (`mobile/core`) на JVM: юнит-тесты и настоящий агент за встроенным SSH-сервером MINA SSHD; нужен JDK 21 | 51 |
 | `npm run test:e2e` | Playwright `_electron`: окно, сайдбар, терминал, палитра, оверлеи, пароль sudo, поиск по чатам, закрытие в трей, обрыв, перезапуск; скриншоты в `docs/screenshots/`, включая узкое окно 960×600 и светлую тему (собирает `out/`: сначала `npm run build`). Плюс интерфейс телефона в Chromium без окна (`mobile.spec.ts`, снимки `m*.png`) | 3 сценария |
 | `npm run lint`, `npm run typecheck` | ESLint + Prettier, `tsc` strict для main/preload/shared и renderer | |
@@ -100,11 +100,20 @@ VM: python3 -I ~/.local/lib/claudespace/csagent.py serve --protocol 1  (agent/cs
   через сокеты `~/.cache/claudespace/run/*.sock` (`cclib/appsock.py`: папка 0700, сокет 0600, только тот же uid,
   новый агент забирает общий сокет у старого). Если к VM подключено несколько приложений, запрос переходит к тому,
   из чьего терминала он пришёл (раздел «Несколько приложений на одной VM»).
+- **Лимиты подписки** (BACKLOG 24, `agent/limits.py`, `cclib/limits.py`): метод `limits` запускает `limits.py`
+  отдельным процессом (`python3 -I`), тот читает токен Claude Code и спрашивает `api.anthropic.com/api/oauth/usage`,
+  агент получает только проценты и время сброса и держит их в `~/.cache/claudespace/limits.json` (`maxAge`, по
+  умолчанию 60 с, одна проверка за раз под блокировкой). Окно спрашивает при подключении и раз в 2 минуты, пока
+  видно (`main.tsx`), main сохраняет ответ в снимок для показа без связи. Эндпоинт внутренний, без документации:
+  ответ разбирается по списку `limits`, при его отсутствии по старым полям `five_hour`/`seven_day*`; не нашлось ни
+  одного лимита → ошибка `format`. Время сброса округляется до минуты (сервер отдаёт то 01:00:00.44, то
+  00:59:59.98). Истёкший токен не отправляется (`expired`): его продлит Claude Code при следующем запросе.
 - **Безопасность агента**: аудит-хук запрещает открывать `.credentials*`, `settings.local.json`, `history.jsonl`,
   `sessions/*.key`, `~/.ssh/**` (тест `test_security.py` прогоняет все методы и проверяет журнал открытий); нет метода
   «выполнить команду»; сигнал чужому процессу агент шлёт в одном случае: `pc_tunnel_reclaim` закрывает прежнюю сессию
   sshd того же приложения, pid берётся из записи агента, а не от приложения (раздел «ПК ↔ VM»); tmux/git — списком аргументов; пути — `realpath` внутри `$HOME`; `chatId` и имена сессий —
-  по regex; команда `claude --resume` экранируется `shlex.quote`.
+  по regex; команда `claude --resume` экранируется `shlex.quote`. Исключение одно и вне процесса агента:
+  `limits.py` читает токен Claude Code для лимитов подписки (`docs/DESIGN.md` §7.6, тест `test_limits.py`).
 - **Electron**: `contextIsolation`, `sandbox`, без `nodeIntegration`, CSP (`default-src 'self'`), запрет навигации
   и новых окон (ссылки — только http(s) через `shell.openExternal`), `Menu.setApplicationMenu(null)`, DevTools только
   в dev, IPC — только каналы из `src/shared/channels.ts`, аргументы проверяются zod.
@@ -150,6 +159,10 @@ Markdown с таблицами GFM и шапкой YAML (0.7.6, `components/ui/M
   линиями, серый текст — подсказка) и прячет через Ctrl+S (stash Claude Code), Claude Code возвращает его после
   команды. Проверено вручную на 2.1.325 с `/clear`; на ПК пользователь ещё не смотрел.
 - **Ссылки из чатов** (0.7.10): настоящий клик по ссылке в Claude Code на ПК, см. «Ссылки из чатов» ниже.
+- **Лимиты подписки** (BACKLOG 24, 2026-12-13): `limits.py` проверен на VM с настоящим аккаунтом (Pro: окно 5 ч и
+  неделя, ответ 200, токен не выводится); экран и строка состояния проверены e2e с поддельным эндпоинтом. Не
+  проверено: вид на ПК; ответ для Max и Team с лимитами Opus и Sonnet (разбор есть, данных не было); что Claude Code
+  действительно продлевает истёкший токен при следующем запросе, если вкладка с ним открыта всю ночь.
 - **Оптимизации 0.7.11** (`docs/PERF.md`): проверены тестами и e2e на VM. На ПК не измерено, насколько упала
   нагрузка процесса GPU, и не проверено на глаз, что переключение вкладок не мигает и что звук уведомления после
   сна контекста играет без задержки.

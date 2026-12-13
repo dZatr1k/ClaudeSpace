@@ -3,6 +3,7 @@ import type {
   Chat,
   DoctorWarning,
   Hello,
+  Limits,
   Project,
   Session,
   Snapshot,
@@ -17,6 +18,7 @@ export class DataCache {
   system: SystemStats | null = null;
   doctor: DoctorWarning | null = null;
   usage: Usage | null = null;
+  limits: Limits | null = null;
   hello: Hello | null = null;
 
   load(s: Snapshot | null): void {
@@ -27,6 +29,7 @@ export class DataCache {
     this.system = s.system ?? null;
     this.doctor = s.doctor ?? null;
     this.usage = s.usage ?? null;
+    this.limits = s.limits ?? null;
     this.hello = s.hello ?? null;
   }
 
@@ -69,6 +72,7 @@ export class DataCache {
       system: this.system,
       doctor: this.doctor,
       usage: this.usage,
+      limits: this.limits,
       hello: this.hello,
     };
   }

@@ -29,8 +29,8 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 if HERE not in sys.path:          # -I (isolated, safe-path) does not put the script dir on sys.path
     sys.path.insert(0, HERE)
 
-from cclib import (askpass, chats, claudecfg, claudeinput, doctor, files, gitview, netstat, openurl,  # noqa: E402
-                   paths, projects, route, search, sessions, system, tmux, tunnelhold, turns, usage, winfs,
+from cclib import (askpass, chats, claudecfg, claudeinput, doctor, files, gitview, limits, netstat,  # noqa: E402
+                   openurl, paths, projects, route, search, sessions, system, tmux, tunnelhold, turns, usage, winfs,
                    worktrees)
 
 AGENT_VERSION = '0.4.0'
@@ -44,7 +44,7 @@ SLOW = {'usage', 'doctor', 'system', 'project_preview', 'session_preview', 'mosh
         'create_project', 'winfs_mount', 'winfs_unmount', 'pc_tunnel_status', 'pc_tunnel_reclaim', 'askpass_enable',
         'fs_list', 'fs_read', 'git_status', 'git_diff', 'git_log', 'git_show', 'claude_send',
         'claude_config', 'claude_doc_write', 'git_worktrees', 'worktree_create', 'worktree_remove',
-        'usage_report'}
+        'usage_report', 'limits'}
 TUNNEL_PORT = 2222
 CLAUDE_ACTION_RE = re.compile(r'^(interrupt|compact|clear|model)$')
 SCROLL_RE = re.compile(r'^(up|down|cancel)$')
@@ -61,7 +61,7 @@ def now_ms():
 
 def agent_files(base=HERE):
     """Files that make up the agent (relative paths), as in MANIFEST.json."""
-    out = ['askpass.py', 'csagent.py', 'openurl.py']
+    out = ['askpass.py', 'csagent.py', 'limits.py', 'openurl.py']
     for name in sorted(os.listdir(os.path.join(base, 'cclib'))):
         if name.endswith('.py'):
             out.append('cclib/' + name)
@@ -200,7 +200,7 @@ class Agent:
             'fs_download_source': self.m_fs_download_source,
             'git_status': self.m_git_status, 'git_diff': self.m_git_diff, 'git_log': self.m_git_log,
             'git_show': self.m_git_show,
-            'claude_send': self.m_claude_send, 'usage_report': self.m_usage_report,
+            'claude_send': self.m_claude_send, 'usage_report': self.m_usage_report, 'limits': self.m_limits,
             'pane_scroll': self.m_pane_scroll,
             'git_worktrees': self.m_git_worktrees, 'worktree_create': self.m_worktree_create,
             'worktree_remove': self.m_worktree_remove,
@@ -751,6 +751,9 @@ class Agent:
 
     def m_usage(self, p):
         return usage.usage(p_int(p, 'maxAge', 60, 0, 86400))
+
+    def m_limits(self, p):
+        return limits.limits(p_int(p, 'maxAge', 60, 0, 86400))
 
     def m_usage_report(self, p):
         days = p_int(p, 'days', 7, 1, 30)
