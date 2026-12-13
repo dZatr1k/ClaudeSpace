@@ -66,5 +66,7 @@ linux:
 
 publish:
   provider: github
-  # published at once (not a draft), otherwise installed apps would not see the update
+  # a release this build creates itself is published at once (a draft is invisible to installed apps). The release
+  # workflow creates a draft first and publishes it after all uploads (.github/workflows/release.yml): electron-builder
+  # uploads to an existing draft whatever this type says
   releaseType: release

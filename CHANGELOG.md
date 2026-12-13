@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.14
+Release:
+- A new version is published only when its update files are uploaded. Until now the release went public a minute or
+  two before `latest.yml`, and an update check in that window said «релизы не найдены (404)». The release workflow
+  now uploads the installer and the AppImage to a draft and publishes it at the end; a failed AppImage build does
+  not hold back the Windows update.
+
 ## 0.7.13
 App:
 - Real subscription limits, the same numbers as `/usage` in Claude Code. «Расход» opens with a «Лимиты подписки»

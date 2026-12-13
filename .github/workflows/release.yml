@@ -1,6 +1,8 @@
 # Release: push a tag vX.Y.Z (scripts/release.mjs makes the commit and the tag) ->
-# tests on Linux, then the Windows NSIS installer is built and published to GitHub Releases with latest.yml,
-# which installed apps read for auto-update (electron-updater).
+# tests on Linux, then the Windows NSIS installer and the AppImage are uploaded to a draft GitHub release with
+# latest.yml / latest-linux.yml, which installed apps read for auto-update (electron-updater). The draft is
+# published only after the uploads: a published release without latest.yml makes every update check fail with 404.
+# A release that is already published (a re-run) is uploaded to directly.
 name: Release
 
 on:
@@ -68,11 +70,15 @@ jobs:
       - run: npm ci
       # typecheck + agent bundle + electron-vite build
       - run: npm run build
-      # create the release up front: electron-builder uploads the installer and its blockmap in parallel, and
-      # with no release yet each upload created its own — two releases per tag
-      - name: Create the GitHub release
+      # create the release up front, as a draft: electron-builder uploads the installer and its blockmap in
+      # parallel, and with no release yet each upload created its own (two releases per tag). It uploads to an
+      # existing draft of the tag whatever its releaseType; the publish job below makes the draft public.
+      # (the release is looked up through the API: the list has drafts too, a lookup by tag does not)
+      - name: Create the GitHub release (draft)
         shell: bash
-        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes "ClaudeSpace $GITHUB_REF_NAME"
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n 1)
+          [ -n "$id" ] || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes "ClaudeSpace $GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and publish the installer
@@ -100,5 +106,25 @@ jobs:
       - run: npm run build
       - name: Build and publish the AppImage
         run: npx electron-builder --linux AppImage --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # the draft goes public once the files are there; a failed AppImage does not hold back the Windows update
+  publish:
+    needs: [windows, linux]
+    if: ${{ always() && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release once latest.yml is in it
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n 1)
+          [ -n "$id" ] || { echo "::error::no release for $GITHUB_REF_NAME"; exit 1; }
+          names=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --paginate --jq '.[].name')
+          echo "$names"
+          echo "$names" | grep -qx 'latest.yml' || { echo "::error::latest.yml is missing: not publishing"; exit 1; }
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=true --jq '"published: " + .html_url'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
