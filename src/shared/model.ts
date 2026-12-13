@@ -21,6 +21,8 @@ export interface Session {
   path: string;
   command: string;
   claude: ClaudeProc[];
+  /** the Claude Code account the app started this session with (BACKLOG 23); null: the main one or not the app */
+  account?: string | null;
 }
 
 export interface ChatOpen {
@@ -148,6 +150,33 @@ export interface Limits {
   checkedAt: number;
   error?: LimitsError;
   detail?: string;
+}
+
+/** A Claude Code account (BACKLOG 23): the main one (~/.claude) or a folder in ~/.claude-accounts. */
+export interface Account {
+  /** "main" or the folder name */
+  id: string;
+  name: string;
+  main: boolean;
+  /** new chats start with this account when nobody names one */
+  current: boolean;
+  /** CLAUDE_CONFIG_DIR (the main account: ~/.claude, started without it) */
+  dir: string;
+  email: string | null;
+  /** subscriptionType: pro, max… */
+  plan: string | null;
+  loggedIn: boolean;
+  /** when the login runs out if Claude Code does not renew it (ms) */
+  loginExpiresAt: number | null;
+  /** `claude auth status` failed: no_claude, status */
+  statusError: string | null;
+  /** a `claude auth login` of this account waits for its code */
+  loginPending: boolean;
+}
+
+export interface AccountList {
+  accounts: Account[];
+  current: string;
 }
 
 export interface DoctorField {
@@ -299,5 +328,8 @@ export interface Snapshot {
   usage: Usage | null;
   /** absent in snapshots written before 0.7.13 */
   limits?: Limits | null;
+  /** limits of every account by id (BACKLOG 23); absent before 0.7.13 */
+  limitsBy?: Record<string, Limits>;
+  accounts?: AccountList | null;
   hello: Hello | null;
 }

@@ -27,6 +27,7 @@ import { DataCache } from './snapshot';
 import { uploadAttachment, uploadImage } from './attach';
 import { FileTransfers } from './files';
 import { createWindow, installCsp, rendererEntry, setOverlayTheme } from './window';
+import { closeLoginWindow, openLoginWindow } from './loginWindow';
 import { AppTray } from './tray';
 import { Updater } from './updater';
 import type { UpdaterLike } from './updater';
@@ -34,7 +35,6 @@ import { APP_ID } from '../shared/app';
 import { launchRdp, launchVsCode, loadSound } from './launch';
 import { defaultConfigPath, listHosts, readConfig, resolveHost } from './ssh/config';
 import { methodSchemas } from '../shared/protocol';
-import type { Limits, Usage } from '../shared/model';
 
 if (process.env.CLAUDESPACE_USER_DATA) app.setPath('userData', process.env.CLAUDESPACE_USER_DATA);
 const dev = !app.isPackaged;
@@ -244,11 +244,7 @@ const handlers: Handlers = {
     if (!parsed.success) return { ok: false, error: { code: 'bad_request', message: 'неверные параметры' } };
     try {
       const result = await conn.call(method, parsed.data, methodTimeout(method as Method));
-      if (method === 'usage' || method === 'limits') {
-        if (method === 'usage') cache.usage = result as Usage;
-        else cache.limits = result as Limits;
-        store.saveSnapshot(cache.toSnapshot());
-      }
+      if (cache.remember(method, parsed.data, result)) store.saveSnapshot(cache.toSnapshot());
       return { ok: true, result: result as never };
     } catch (e) {
       const err =
@@ -364,6 +360,8 @@ const handlers: Handlers = {
   'launch.openExternal': ({ url }) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
   },
+  'login.open': ({ url }) => openLoginWindow(win, url, log, debugTools),
+  'login.close': () => closeLoginWindow(),
   'app.info': () => ({
     version: app.getVersion(),
     platform: process.platform,

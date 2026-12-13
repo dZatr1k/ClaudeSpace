@@ -91,6 +91,9 @@ export const ipcSchemas = {
   'launch.rdp': z.undefined(),
   'launch.vscode': z.object({ path: z.string().min(1).max(4096) }).strict(),
   'launch.openExternal': z.object({ url: z.string().url().max(4096) }).strict(),
+  // Claude Code sign-in (BACKLOG 23): main checks the address again (loginWindow.ts)
+  'login.open': z.object({ url: z.string().url().max(4096) }).strict(),
+  'login.close': z.undefined(),
   'app.info': z.undefined(),
   'app.toggleFullscreen': z.undefined(),
   'app.splash': z.object({ on: z.boolean() }).strict(),
@@ -122,6 +125,9 @@ type _SameChannels = [IpcChannel] extends [(typeof IPC_CHANNEL_NAMES)[number]]
     : never
   : never;
 export const _channelsOk: _SameChannels = true;
+
+export type LoginWindowResult =
+  { ok: true; code: string } | { ok: false; reason: 'closed' | 'bad_url' | 'replaced' };
 
 export interface AppInfo {
   version: string;
@@ -205,6 +211,10 @@ export interface IpcContract {
   'launch.rdp': { args: undefined; result: { ok: boolean; error?: string; notConfigured?: boolean } };
   'launch.vscode': { args: { path: string }; result: { ok: boolean; error?: string } };
   'launch.openExternal': { args: { url: string }; result: void };
+  /** the sign-in page of a Claude Code account in a window of its own with an empty browser profile; resolves
+   * with the code from the page when the user authorized, with null when the window was closed */
+  'login.open': { args: { url: string }; result: LoginWindowResult };
+  'login.close': { args: undefined; result: void };
   'app.info': { args: undefined; result: AppInfo };
   'app.toggleFullscreen': { args: undefined; result: void };
   /** startup splash shown/hidden: the caption buttons take its background colour */

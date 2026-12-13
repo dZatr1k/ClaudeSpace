@@ -1,5 +1,6 @@
 // Main keeps the last known lists from agent events (for snapshot.json and for late renderer reloads).
 import type {
+  AccountList,
   Chat,
   DoctorWarning,
   Hello,
@@ -19,6 +20,9 @@ export class DataCache {
   doctor: DoctorWarning | null = null;
   usage: Usage | null = null;
   limits: Limits | null = null;
+  /** limits of every account by id (BACKLOG 23); "main" is the same as limits */
+  limitsBy: Record<string, Limits> = {};
+  accounts: AccountList | null = null;
   hello: Hello | null = null;
 
   load(s: Snapshot | null): void {
@@ -30,6 +34,8 @@ export class DataCache {
     this.doctor = s.doctor ?? null;
     this.usage = s.usage ?? null;
     this.limits = s.limits ?? null;
+    this.limitsBy = s.limitsBy ?? (s.limits ? { main: s.limits } : {});
+    this.accounts = s.accounts ?? null;
     this.hello = s.hello ?? null;
   }
 
@@ -63,6 +69,32 @@ export class DataCache {
     }
   }
 
+  /** an agent answer worth keeping for the next start: usage, limits of an account, the account list */
+  remember(method: string, params: unknown, result: unknown): boolean {
+    if (method === 'usage') {
+      this.usage = result as Usage;
+      return true;
+    }
+    if (method === 'limits') {
+      const acc = (params as { account?: string } | undefined)?.account ?? 'main';
+      this.limitsBy = { ...this.limitsBy, [acc]: result as Limits };
+      if (acc === 'main') this.limits = result as Limits;
+      return true;
+    }
+    if (
+      method === 'accounts' ||
+      method === 'account_current' ||
+      method === 'account_rename' ||
+      method === 'account_remove'
+    ) {
+      this.accounts = result as AccountList;
+      const ids = new Set(this.accounts.accounts.map((a) => a.id));
+      this.limitsBy = Object.fromEntries(Object.entries(this.limitsBy).filter(([id]) => ids.has(id)));
+      return true;
+    }
+    return false;
+  }
+
   toSnapshot(): Snapshot {
     return {
       at: Date.now(),
@@ -73,6 +105,8 @@ export class DataCache {
       doctor: this.doctor,
       usage: this.usage,
       limits: this.limits,
+      limitsBy: this.limitsBy,
+      accounts: this.accounts,
       hello: this.hello,
     };
   }

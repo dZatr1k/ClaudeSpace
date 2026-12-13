@@ -5,6 +5,9 @@ the access token, asks the endpoint Claude Code's /usage asks and prints only th
 the fields we know (again: the agent forwards nothing it did not check) and cache the answer in
 ~/.cache/claudespace/limits.json, so the PC and the phone together ask the endpoint at most once per maxAge.
 
+Every Claude Code account has its own cache (limits.json for the main one, limits-<id>.json for the others, BACKLOG
+23): limits.py gets the account's folder with --config-dir.
+
 A failed check keeps the last good limits with their time: when the token has expired because no chat ran for hours,
 the last numbers and their reset times are still the best answer (usage of an idle account only goes down). The
 caller shows that time next to them.
@@ -32,8 +35,9 @@ def script_path():
     return os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), SCRIPT)
 
 
-def cache_path():
-    return os.path.join(paths.P.cache, 'limits.json')
+def cache_path(account=None):
+    name = 'limits.json' if not account or account == 'main' else f'limits-{account}.json'
+    return os.path.join(paths.P.cache, name)
 
 
 def _word(v):
@@ -62,14 +66,15 @@ def clean_items(v):
     return [i for i in (clean_item(x) for x in (v if isinstance(v, list) else ())) if i][:12]
 
 
-def run_script(timeout=TIMEOUT):
-    """limits.py's answer: {ok: True, plan, tier, items} or {ok: False, error, detail?, plan?, tier?}."""
+def run_script(timeout=TIMEOUT, config_dir=None):
+    """limits.py's answer: {ok: True, plan, tier, items} or {ok: False, error, detail?, plan?, tier?}.
+    config_dir: a second account's CLAUDE_CONFIG_DIR; None for ~/.claude."""
     p = script_path()
     if not os.path.isfile(p):
         return {'ok': False, 'error': 'helper', 'detail': 'limits.py не установлен'}
+    args = [sys.executable, '-I', p] + (['--config-dir', config_dir] if config_dir else [])
     try:
-        r = subprocess.run([sys.executable, '-I', p], capture_output=True, text=True, timeout=timeout,
-                           stdin=subprocess.DEVNULL)
+        r = subprocess.run(args, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return {'ok': False, 'error': 'network', 'detail': 'нет ответа за %d с' % timeout}
     except (OSError, subprocess.SubprocessError) as e:
@@ -93,9 +98,9 @@ def run_script(timeout=TIMEOUT):
     return out
 
 
-def read_cache():
+def read_cache(account=None):
     try:
-        with safe_open(cache_path()) as f:
+        with safe_open(cache_path(account)) as f:
             d = json.load(f)
     except (OSError, ValueError):
         return None
@@ -105,11 +110,14 @@ def read_cache():
     return d
 
 
-def limits(max_age=60, run=run_script):
+def limits(max_age=60, run=None, account=None, config_dir=None):
     """-> {ok, plan, tier, items, at, checkedAt, error?, detail?}. at: when items were read (None: never);
-    checkedAt: the last attempt. ok False keeps the last good items with their at."""
+    checkedAt: the last attempt. ok False keeps the last good items with their at. account/config_dir: a second
+    Claude Code account (its own cache file); None for the main one."""
+    if run is None:
+        run = (lambda: run_script(config_dir=config_dir)) if config_dir else run_script
     with _lock:                  # the PC and the phone asking at once start one limits.py, not two
-        c = read_cache()
+        c = read_cache(account)
         now = time.time()
         if c and 0 <= now * 1000 - c['checkedAt'] < max_age * 1000:
             return c
@@ -126,7 +134,7 @@ def limits(max_age=60, run=run_script):
             if r.get('detail'):
                 res['detail'] = r['detail']
         try:
-            paths.atomic_write_json(cache_path(), res)
+            paths.atomic_write_json(cache_path(account), res)
         except OSError:
             pass
         return res

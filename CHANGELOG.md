@@ -13,7 +13,22 @@ App:
 - When the limits cannot be read (Claude Code is not logged in, its token expired, no network), the section says why
   and what to do, and keeps the last numbers with their time. A limit whose reset time has passed shows 0 %.
 
+- Several Claude Code accounts (BACKLOG 23). «Система → Аккаунты» lists them with the e-mail, the plan, the limits
+  and whether the login still works. «Добавить аккаунт» signs in without a terminal: the app runs
+  `claude auth login` on the VM, opens claude.ai in its own window with an empty browser profile and passes the code
+  from the page back to Claude Code. The code can also be pasted by hand after signing in in a normal browser. The
+  new account shares chats, instructions, settings, hooks and skills with the main one (links to `~/.claude`) and
+  gets the main account's MCP servers and trusted folders. New chats start on the current account; the status bar
+  switches it in two clicks, the new chat dialog lets you pick another one, and a session on a second account shows
+  its name in the list.
+- Limits of every account, refreshed one after another every 2 minutes. The status bar shows the current account's
+  limits; with several accounts it no longer falls back to ccusage's token count, which mixes all accounts.
+
 Agent:
+- New methods `accounts`, `account_create`, `account_login`, `account_login_code`, `account_login_cancel`,
+  `account_current`, `account_rename`, `account_remove`; `new_session` and `limits` take `account`. The agent still
+  never opens a `.credentials*` file: signing in is done by `claude auth login`, the agent only writes the code to
+  its input.
 - New method `limits`. The agent itself still never opens Claude Code's credentials: it runs `limits.py`, a separate
   script, which reads the access token, sends it only to `api.anthropic.com/api/oauth/usage` and prints only the
   limits. The script never prints, stores or refreshes the token; an expired token is not sent at all. The answer is

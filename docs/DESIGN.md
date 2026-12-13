@@ -394,6 +394,18 @@ drag`), вкладки и кнопки — `no-drag`.
   цифры остаются с их временем. Плитка «До сброса» текущего окна берёт время сброса лимита (ccusage ошибается,
   BACKLOG 17), без него пишет «примерно, по ccusage». Строка состояния: «5 ч: 7% · неделя: 1%» (самый полный
   недельный лимит), при 75 % и выше вместо значка `Gauge` треугольник и цвет уровня; в подсказке все лимиты.
+- **Аккаунты** (2026-12-13, BACKLOG 23): аккаунты Claude Code на VM, строкой на каждый: значок `UserRound`, имя,
+  слово «текущий» акцентным цветом (◆ здесь не нужен: он только в трёх местах, §5.7), почта и тариф; второй строкой
+  лимиты, как в строке состояния, или почему их нет, или «Вход не выполнен» / «Вход истёк» / «вход истекает через
+  3 д 4 ч». Справа одна главная кнопка по состоянию («Войти» или «Сделать текущим»), остальное в меню ⋯
+  («Войти», «Переименовать», «Удалить» с подтверждением; основной удалить нельзя). Сверху «Обновить» и «Добавить
+  аккаунт». Добавление: название и необязательная почта (её подставят на странице входа), «Добавить и войти».
+  Окно входа: шаги «Запускаю вход…» → «В отдельном окне открыт claude.ai…» (кнопки «Открыть окно входа», «Открыть
+  в браузере», «Скопировать ссылку» и поле «Код со страницы входа») → «Claude Code проверяет код…» → «Вход
+  выполнен: почта, тариф» (если такая почта уже есть у другого аккаунта, предупреждение) или ошибка с текстом
+  Claude Code и «Начать вход заново». Когда аккаунтов больше одного: в строке состояния слева от лимитов имя
+  текущего с меню быстрого переключения (у каждого лимиты подсказкой), в «Новом чате» выбор аккаунта, у сессии в
+  списке имя её аккаунта, в заголовке «Лимиты подписки» имя текущего.
 - **Doctor** — `doctor {full:true}`: версия Claude Code, эталонная версия (known_good), таблица полей
   (OK / WARN / FAIL, «найдено в 4/5»), реестр сессий, инструменты (claude --resume, tmux, lazygit, yazi, ccusage),
   итог словом. Кнопка «Проверить снова». `fzf` в списке не нужен приложению — показывать с пометкой «нужен для cc».
@@ -854,7 +866,7 @@ DevTools — только в dev-сборке (`F12`).
 | `chat_preview` | `{chatId, messages?: int=6}` | `{chat: Chat, tail: ChatMessage[]}` | 1 |
 | `project_preview` | `{path}` | `{project: Project, git: GitDetails?, hasClaudeMd, entries: string[]}` | 1 |
 | `session_preview` | `{session}` | `SessionDetails`: `{session, created, clients, git, claude: [{chatId, chat, lastPrompt, model, context}]}` (с 2026-11-09, раньше `{text}` — хвост экрана) | 1 |
-| `new_session` | `{cwd, resume?: chatId, name?: string, command?: "claude"}` | `{session, window}` | 1 |
+| `new_session` | `{cwd, resume?: chatId, name?: string, command?: "claude", account?: string}` | `{session, window, account}`; `account` — аккаунт Claude Code (BACKLOG 23), по умолчанию текущий: в команду tmux добавляется `CLAUDE_CONFIG_DIR`, сессии ставится опция `@cs_account` (поле `account` у `Session`) | 1 |
 | `focus_window` | `{session, window}` | `{}` — `tmux select-window` | 1 |
 | `rename_session` | `{session, name}` | `{session}` (новое имя, после санитизации) | 1 |
 | `kill_session` | `{session}` | `{}` | 1 |
@@ -863,7 +875,9 @@ DevTools — только в dev-сборке (`F12`).
 | `rename_chat` | `{chatId, title: string \| null}` | `{chat}` — пишет псевдоним (см. ниже), `null` — снять | 1 |
 | `create_project` | `{path, gitInit?: bool}` | `{project}` | 1 |
 | `usage` | `{maxAge?: int=60}` | `Usage` | 1 |
-| `limits` | `{maxAge?: int=60}` | `Limits`: лимиты подписки, как в `/usage` Claude Code (`limits.py`, §7.6): `{ok, plan, tier, items: [{kind, group, percent, resetsAt, severity, active, scope}], at, checkedAt, error?, detail?}`. Кэш `~/.cache/claudespace/limits.json` на `maxAge`, общий для ПК и телефона; при ошибке остаются последние `items` со своим `at` | ✅ BACKLOG 24 |
+| `accounts` / `account_create` / `account_rename` / `account_current` / `account_remove` | `{maxAge?}` / `{name, email?}` / `{account, name}` / `{account}` / `{account}` | аккаунты Claude Code (BACKLOG 23, `cclib/accounts.py`): `{accounts: [{id, name, main, current, dir, email, plan, loggedIn, loginExpiresAt, statusError, loginPending}], current}`; `account_create` отвечает `{account}`. Удаление: не основной, не пока на нём запущен чат (`busy`) | ✅ |
+| `account_login` / `account_login_code` / `account_login_cancel` | `{account, email?}` / `{account, code}` / `{account}` | вход: агент запускает `claude auth login`, отдаёт `{url}` (только `https://claude.ai` или `claude.com`), принимает `code#state` и пишет его в stdin; ответ `{account}` после успеха или `login_failed` с `detail` (последняя строка Claude Code) | ✅ |
+| `limits` | `{maxAge?: int=60, account?: string}` | `Limits`: лимиты подписки, как в `/usage` Claude Code (`limits.py`, §7.6): `{ok, plan, tier, items: [{kind, group, percent, resetsAt, severity, active, scope}], at, checkedAt, error?, detail?}`. Кэш `~/.cache/claudespace/limits.json` на `maxAge`, общий для ПК и телефона; при ошибке остаются последние `items` со своим `at` | ✅ BACKLOG 24 |
 | `doctor` | `{full?: bool=false}` | `Doctor` | 1 |
 | `system` | — | `SystemStats` | 1 |
 | `mosh_list` / `mosh_kill_stale` | — | `{servers: [{pid, ageSec, current}]}` / `{killed: int}` | 4 |
@@ -951,6 +965,12 @@ DevTools — только в dev-сборке (`F12`).
   (`CLAUDESPACE_LIMITS_URL`) принимается только для `http://127.0.0.1`. Тесты: `agent/tests/test_limits.py`
   (аудит-хук в процессе скрипта: открыт только файл учётных данных, соединения только с 127.0.0.1; токена нет в
   выводе и в кэше; процесс агента учётные данные не открывает).
+- Аккаунты Claude Code (BACKLOG 23): агент не читает ни один `.credentials*`, вход делает сам Claude Code
+  (`claude auth login`), агент только передаёт ему код. Окружение для `claude auth …` собирается заново (HOME, PATH,
+  LANG, `BROWSER=true`, `CLAUDE_CONFIG_DIR` у не основного), токены окружения агента туда не попадают. Ссылка входа
+  принимается только `https://claude.ai|claude.com/…` (с `CLAUDESPACE_LOGIN_TEST=1` ещё `http://127.0.0.1` для
+  e2e), код только `[A-Za-z0-9._~-]` с одним `#`. Папка аккаунта только `~/.claude-accounts/<id>`, `id` по regex;
+  удаление не идёт по символическим ссылкам (сначала они убираются, папка-ссылка не удаляется вовсе).
 - В общую библиотеку **не** переносится `ccdata.tg_send` (он читает `settings.local.json`): Telegram-уведомления
   doctor остаются в `ccdata.py` для `cc`.
 - Нет метода «выполнить команду». tmux вызывается через `subprocess.run([...])` списком аргументов, без shell.

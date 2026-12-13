@@ -552,11 +552,10 @@ export const ru = {
     shownFrom: (when: string) => `Показаны данные на ${when}.`,
     errors: {
       no_login:
-        'Claude Code на VM не вошёл в аккаунт, поэтому лимиты не видны. Войдите в Claude Code командой /login.',
+        'Claude Code не вошёл в этот аккаунт, поэтому лимиты не видны. Войдите в него: Система → Аккаунты.',
       expired:
         'Токен входа Claude Code истёк. Claude Code обновит его при следующем запросе, тогда обновятся и лимиты.',
-      denied:
-        'Anthropic не отдаёт лимиты для этого входа. Выйдите и снова войдите в Claude Code: /logout, затем /login.',
+      denied: 'Anthropic не отдаёт лимиты для этого входа. Войдите в аккаунт заново: Система → Аккаунты.',
       http: 'Сервер Anthropic ответил ошибкой. Попробуйте обновить позже.',
       network: 'С VM нет связи с api.anthropic.com.',
       format:
@@ -568,6 +567,88 @@ export const ru = {
       [`${plan ? `Лимиты подписки ${plan}` : 'Лимиты подписки'}, ${at}:`, ...lines].join('\n'),
     tipLine: (label: string, pct: string, reset: string) => `${label}: ${pct}${reset ? `, ${reset}` : ''}`,
     note: 'Лимиты те же, что показывает /usage в Claude Code: их считает Anthropic, и в них входит работа с этим аккаунтом везде, в том числе в claude.ai.',
+  },
+  accounts: {
+    section: 'Аккаунты',
+    title: 'Аккаунты Claude Code',
+    lead: 'Новые чаты запускаются на текущем аккаунте. Чаты, инструкции, настройки и хуки у аккаунтов общие, свои только вход и лимиты.',
+    add: 'Добавить аккаунт',
+    current: 'текущий',
+    makeCurrent: 'Сделать текущим',
+    makeCurrentTip: 'Новые чаты и чаты, продолженные из списка, запустятся на этом аккаунте',
+    login: 'Войти',
+    relogin: 'Войти заново',
+    rename: 'Переименовать',
+    remove: 'Удалить',
+    more: (name: string) => `Действия с аккаунтом «${name}»`,
+    mainName: 'Основной',
+    loading: 'Загружаю аккаунты…',
+    offline: 'Нет связи с VM. Аккаунты появятся после подключения.',
+    failed: (e: string) => `Не удалось получить аккаунты: ${e}`,
+    notLoggedIn: 'Вход не выполнен',
+    expired: 'Вход истёк',
+    expiresIn: (left: string) => `вход истекает через ${left}`,
+    noClaude: 'Claude Code не найден на VM',
+    statusFailed: 'Claude Code не ответил, выполнен ли вход',
+    noLimits: 'лимиты пока неизвестны',
+    /** why a row has no limits; the full reason is t.limits.errors */
+    limitsError: {
+      no_login: 'лимиты не видны: нет входа',
+      expired: 'лимиты обновятся при следующем запросе Claude Code',
+      denied: 'Anthropic не отдаёт лимиты, войдите заново',
+      network: 'нет связи с api.anthropic.com',
+    } as Record<string, string>,
+    limitsFailed: 'лимиты не прочитались',
+    noLimitsTip: 'Лимиты этого аккаунта пока неизвестны: откройте «Система → Аккаунты»',
+    pending: 'ждёт код входа',
+    renameTitle: (name: string) => `Переименовать аккаунт «${name}»`,
+    rename2: 'Сохранить',
+    namePh: 'Например: Рабочий',
+    removeTitle: (name: string) => `Удалить аккаунт «${name}»?`,
+    removeBody: (dir: string) =>
+      `Claude Code выйдет из аккаунта, папка ${dir} будет удалена. Чаты, инструкции и настройки останутся: они общие для всех аккаунтов.`,
+    removeConfirm: 'Удалить аккаунт',
+    removed: (name: string) => `Аккаунт «${name}» удалён`,
+    switched: (name: string) => `Новые чаты запускаются на аккаунте «${name}»`,
+    addTitle: 'Новый аккаунт Claude Code',
+    name: 'Название',
+    email: 'Почта аккаунта',
+    optional: 'необязательно',
+    emailHint: 'Её подставят на странице входа, так проще не войти по ошибке в другой аккаунт.',
+    badEmail: 'Проверьте адрес почты.',
+    addAndLogin: 'Добавить и войти',
+    loginTitle: (name: string) => `Вход в аккаунт «${name}»`,
+    starting: 'Запускаю вход в Claude Code…',
+    waiting: (email: string | null) =>
+      email
+        ? `В отдельном окне открыт claude.ai. Войдите как ${email} и нажмите Authorize: код вернётся сюда сам.`
+        : 'В отдельном окне открыт claude.ai. Войдите в нужный аккаунт и нажмите Authorize: код вернётся сюда сам.',
+    windowClosed:
+      'Окно входа закрыто. Откройте его снова или вставьте код ниже, если уже скопировали его со страницы входа.',
+    reopen: 'Открыть окно входа',
+    inBrowser: 'Открыть в браузере',
+    copyLink: 'Скопировать ссылку',
+    linkCopied: 'Ссылка для входа скопирована',
+    manualHint:
+      'Если входите в браузере: после Authorize на странице будет код, скопируйте его сюда. Если браузер уже вошёл в claude.ai под другим аккаунтом, откройте ссылку в окне инкогнито.',
+    code: 'Код со страницы входа',
+    codePh: 'Вставьте код',
+    badCode:
+      'Это не похоже на код со страницы входа: он длинный, из латинских букв и цифр, обычно с # посередине.',
+    submit: 'Войти с этим кодом',
+    checking: 'Claude Code проверяет код…',
+    done: (email: string | null, plan: string | null) =>
+      `Вход выполнен${email ? `: ${email}` : ''}${plan ? `, тариф ${plan}` : ''}.`,
+    duplicate: (name: string) =>
+      `Этот же аккаунт уже добавлен как «${name}». Лишний можно удалить в списке аккаунтов.`,
+    failedLogin: 'Вход не удался.',
+    retry: 'Начать вход заново',
+    finish: 'Готово',
+    switchTip: (name: string) =>
+      `Текущий аккаунт Claude Code: ${name}. Новые чаты запускаются на нём. Нажмите, чтобы сменить.`,
+    manage: 'Аккаунты…',
+    chatAccount: 'Аккаунт',
+    sessionAccount: (name: string) => `Аккаунт Claude Code: ${name}`,
   },
   system: {
     title: 'Система',

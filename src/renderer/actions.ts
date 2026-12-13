@@ -1,5 +1,5 @@
 // User-level operations (parity with cc, DESIGN §2): used by the sidebar, palette, menus, hotkeys and dialogs.
-import type { Chat, Project, Session, Tab, TabKind } from '@shared/model';
+import type { Account, Chat, Project, Session, Tab, TabKind } from '@shared/model';
 import { AgentCallError, agent, invoke } from './bridge';
 import { t } from './i18n/ru';
 import { basename } from './lib/format';
@@ -14,6 +14,7 @@ import {
 } from './components/Terminal/controller';
 import { useConn } from './stores/conn';
 import { useData } from './stores/data';
+import { onLoginDone, startLogin } from './stores/login';
 import { activeTab, useTabs } from './stores/tabs';
 import { useUi } from './stores/ui';
 
@@ -98,10 +99,11 @@ export function openTemp(kind: Exclude<TabKind, 'tmux'>, cwd: string, extra: Par
 }
 
 // ---------------------------------------------------------------- chats
-export async function newChat(cwd: string): Promise<void> {
+/** account: a Claude Code account id (BACKLOG 23); absent: the current one (the agent decides) */
+export async function newChat(cwd: string, account?: string): Promise<void> {
   if (!requireOnline()) return;
   try {
-    const r = await agent('new_session', { cwd });
+    const r = await agent('new_session', account ? { cwd, account } : { cwd });
     // the answer comes before active_changed: open the tab now
     openTab({ kind: 'tmux', session: r.session, chatId: null, cwd, title: r.session });
   } catch (e) {
@@ -140,6 +142,82 @@ export async function continueChat(chat: Chat): Promise<void> {
       else useUi.getState().set({ dialog: { kind: 'info', title: t.dialogs.outsideTmux(d?.pid ?? 0) } });
     } else toast(errText(e), 'error');
   }
+}
+
+// ---------------------------------------------------------------- Claude Code accounts (BACKLOG 23)
+export async function refreshAccounts(fresh = false): Promise<void> {
+  const list = await agent('accounts', fresh ? { maxAge: 0 } : {});
+  useData.getState().setAccounts(list);
+}
+
+export async function refreshLimitsOf(account: string): Promise<void> {
+  const l = await agent('limits', { account, maxAge: 0 }).catch(() => null);
+  if (l) useData.getState().setLimits(l, account);
+}
+
+onLoginDone((a) => {
+  void refreshAccounts(true).catch(() => undefined);
+  void refreshLimitsOf(a.id);
+});
+
+export async function setCurrentAccount(id: string): Promise<void> {
+  if (!requireOnline()) return;
+  try {
+    const list = await agent('account_current', { account: id });
+    useData.getState().setAccounts(list);
+    const a = list.accounts.find((x) => x.id === id);
+    toast(t.accounts.switched(a?.name ?? id), 'success');
+    if (!useData.getState().limitsBy[id]) void refreshLimitsOf(id);
+  } catch (e) {
+    toast(errText(e), 'error');
+  }
+}
+
+export function openAccountLogin(id: string): void {
+  if (!requireOnline()) return;
+  void startLogin(id);
+  useUi.getState().set({ dialog: { kind: 'accountLogin' } });
+}
+
+export function renameAccount(a: Account): void {
+  useUi.getState().set({
+    dialog: {
+      kind: 'prompt',
+      title: t.accounts.renameTitle(a.name),
+      value: a.name,
+      placeholder: t.accounts.namePh,
+      confirm: t.accounts.rename2,
+      onSubmit: (v) => {
+        const name = v.trim();
+        if (!name || name === a.name || !requireOnline()) return;
+        agent('account_rename', { account: a.id, name: name.slice(0, 40) }).then(
+          (list) => useData.getState().setAccounts(list),
+          (e: unknown) => toast(errText(e), 'error'),
+        );
+      },
+    },
+  });
+}
+
+export function removeAccount(a: Account): void {
+  useUi.getState().set({
+    dialog: {
+      kind: 'confirm',
+      title: t.accounts.removeTitle(a.name),
+      body: t.accounts.removeBody(a.dir),
+      confirm: t.accounts.removeConfirm,
+      onConfirm: () => {
+        if (!requireOnline()) return;
+        agent('account_remove', { account: a.id }).then(
+          (list) => {
+            useData.getState().setAccounts(list);
+            toast(t.accounts.removed(a.name), 'success');
+          },
+          (e: unknown) => toast(errText(e), 'error'),
+        );
+      },
+    },
+  });
 }
 
 export async function archiveChat(chat: Chat): Promise<void> {

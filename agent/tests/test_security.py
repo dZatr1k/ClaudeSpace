@@ -107,7 +107,13 @@ class DenyListTest(unittest.TestCase):
                      ('winfs_unmount', {'dst': '~/winfs/V'}), ('list_ports', {}),
                      ('askpass_enable', {'enabled': True}), ('askpass_reply', {'id': '0' * 16, 'password': None}),
                      ('askpass_enable', {'enabled': False}),
-                     ('search_chats', {'searchId': 'sec', 'query': 'token', 'budgetSec': 30})]
+                     ('search_chats', {'searchId': 'sec', 'query': 'token', 'budgetSec': 30}),
+                     ('accounts', {'maxAge': 0}), ('account_create', {'name': 'Sec'}),
+                     ('account_login', {'account': 'sec'}),
+                     ('account_login_code', {'account': 'sec', 'code': 'bad-code#bad-state'}),
+                     ('account_current', {'account': 'sec'}), ('limits', {'account': 'sec', 'maxAge': 0}),
+                     ('account_rename', {'account': 'sec', 'name': 'S'}), ('account_current', {'account': 'main'}),
+                     ('account_remove', {'account': 'sec'})]
             for m, p in calls:
                 r = ag.call(m, p, timeout=60)
                 self.assertNotEqual((r.get('error') or {}).get('code'), 'internal', (m, r))

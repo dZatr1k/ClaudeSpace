@@ -1,4 +1,4 @@
-import { Cpu, Gauge, RefreshCw, Stethoscope, WifiOff } from 'lucide-react';
+import { Cpu, Gauge, RefreshCw, Stethoscope, UserRound, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { Doctor, SystemStats } from '@shared/model';
 import { agent } from '../../bridge';
@@ -10,6 +10,7 @@ import type { SystemSection } from '../../stores/ui';
 import { useUi } from '../../stores/ui';
 import { Button } from '../ui/Button';
 import { UsageReportPane } from './UsageReport';
+import { AccountsPane } from './Accounts';
 import { Modal } from '../ui/Modal';
 
 const LV: Record<string, string> = {
@@ -216,6 +217,7 @@ export function SystemView() {
   if (!section) return null;
   const items: { id: SystemSection; label: string; icon: React.ReactNode }[] = [
     { id: 'usage', label: t.actions.usage, icon: <Gauge size={14} aria-hidden /> },
+    { id: 'accounts', label: t.accounts.section, icon: <UserRound size={14} aria-hidden /> },
     {
       id: 'doctor',
       label: t.actions.doctor + (doctor && doctor.level !== 'ok' ? ' ⚠' : ''),
@@ -241,6 +243,7 @@ export function SystemView() {
         </nav>
         <div className="min-w-0 flex-1">
           {section === 'usage' && <UsageReportPane />}
+          {section === 'accounts' && <AccountsPane />}
           {section === 'doctor' && <DoctorPane />}
           {section === 'resources' && <ResourcesPane />}
         </div>

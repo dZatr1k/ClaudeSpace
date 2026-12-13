@@ -1,4 +1,15 @@
-import { Cpu, Gauge, MessageCircleQuestion, Stethoscope, TriangleAlert } from 'lucide-react';
+import {
+  Check,
+  Cpu,
+  Gauge,
+  MessageCircleQuestion,
+  Stethoscope,
+  TriangleAlert,
+  UserRound,
+} from 'lucide-react';
+import * as A from '../../actions';
+import { accountName, limitsLine, several } from '../../lib/accounts';
+import { DropdownMenu } from '../ui/Menu';
 import { useState } from 'react';
 import { t } from '../../i18n/ru';
 import { formatAgo, formatLeft, formatTokens } from '../../lib/format';
@@ -15,6 +26,9 @@ export function StatusBar() {
   const doctor = useData((d) => d.doctor);
   const usage = useData((d) => d.usage);
   const limits = useData((d) => d.limits);
+  const accounts = useData((d) => d.accounts);
+  const limitsBy = useData((d) => d.limitsBy);
+  const manyAccounts = several(accounts);
   const sessions = useData((d) => d.sessions);
   const hello = useData((d) => d.hello);
   const staleAt = useData((d) => d.staleAt);
@@ -79,9 +93,42 @@ export function StatusBar() {
         Claude {ver ?? '?'} <span className={dColor}>{dText}</span>
       </button>
       <span className="h-3 w-px bg-line" />
+      {accounts && manyAccounts && (
+        <>
+          {/* quick switch of the account new chats start on (BACKLOG 23) */}
+          <DropdownMenu
+            items={[
+              ...accounts.accounts.map((a) => ({
+                label: a.name,
+                icon: a.current ? <Check size={14} /> : undefined,
+                hint: a.loggedIn ? limitsLine(limitsBy[a.id]).text : t.accounts.notLoggedIn,
+                disabled: !online || (!a.loggedIn && !a.current),
+                run: () => void A.setCurrentAccount(a.id),
+              })),
+              'sep' as const,
+              {
+                label: t.accounts.manage,
+                icon: <UserRound size={14} />,
+                run: () => useUi.getState().set({ system: 'accounts' }),
+              },
+            ]}
+            trigger={
+              <button
+                className={`${item} ${online ? '' : 'text-faint'}`}
+                title={t.accounts.switchTip(accountName(accounts, accounts.current))}
+                data-testid="status-account"
+              >
+                <UserRound size={13} aria-hidden />
+                <span className="max-w-[14ch] truncate">{accountName(accounts, accounts.current)}</span>
+              </button>
+            }
+          />
+          <span className="h-3 w-px bg-line" />
+        </>
+      )}
       <button
         className={`${item} ${online ? '' : 'text-faint'}`}
-        title={staleTip ?? lim?.tip ?? t.statusBar.usageTip}
+        title={staleTip ?? lim?.tip ?? (manyAccounts ? t.accounts.noLimitsTip : t.statusBar.usageTip)}
         onClick={() => useUi.getState().set({ system: 'usage' })}
         data-testid="status-usage"
       >
@@ -92,8 +139,11 @@ export function StatusBar() {
         )}
         {lim ? (
           <span className={limColor}>{lim.text}</span>
-        ) : block ? (
+        ) : block && !manyAccounts ? (
+          // ccusage counts every account's chats (they share ~/.claude/projects): no estimate when there are several
           t.statusBar.usageWindow(formatTokens(block.tokens), formatLeft(block.leftMin))
+        ) : manyAccounts ? (
+          t.accounts.noLimits
         ) : (
           t.statusBar.noUsage
         )}

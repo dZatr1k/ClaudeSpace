@@ -34,6 +34,8 @@ export const IPC_CHANNEL_NAMES = [
   'launch.rdp',
   'launch.vscode',
   'launch.openExternal',
+  'login.open',
+  'login.close',
   'app.info',
   'app.toggleFullscreen',
   'app.splash',

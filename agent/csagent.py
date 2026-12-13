@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 if HERE not in sys.path:          # -I (isolated, safe-path) does not put the script dir on sys.path
     sys.path.insert(0, HERE)
 
-from cclib import (askpass, chats, claudecfg, claudeinput, doctor, files, gitview, limits, netstat,  # noqa: E402
+from cclib import (accounts, askpass, chats, claudecfg, claudeinput, doctor, files, gitview, limits, netstat,  # noqa: E402
                    openurl, paths, projects, route, search, sessions, system, tmux, tunnelhold, turns, usage, winfs,
                    worktrees)
 
@@ -44,11 +44,13 @@ SLOW = {'usage', 'doctor', 'system', 'project_preview', 'session_preview', 'mosh
         'create_project', 'winfs_mount', 'winfs_unmount', 'pc_tunnel_status', 'pc_tunnel_reclaim', 'askpass_enable',
         'fs_list', 'fs_read', 'git_status', 'git_diff', 'git_log', 'git_show', 'claude_send',
         'claude_config', 'claude_doc_write', 'git_worktrees', 'worktree_create', 'worktree_remove',
-        'usage_report', 'limits'}
+        'usage_report', 'limits', 'accounts', 'account_create', 'account_login', 'account_login_code',
+        'account_remove', 'account_rename'}
 TUNNEL_PORT = 2222
 CLAUDE_ACTION_RE = re.compile(r'^(interrupt|compact|clear|model)$')
 SCROLL_RE = re.compile(r'^(up|down|cancel)$')
 CLAUDE_MODEL_RE = re.compile(r'^(default|opus|sonnet|haiku|opusplan|sonnet\[1m\])$')
+ACCOUNT_RE = re.compile(r'^(main|[a-z0-9][a-z0-9-]{0,23})$')
 
 
 def log(*a):
@@ -205,6 +207,10 @@ class Agent:
             'git_worktrees': self.m_git_worktrees, 'worktree_create': self.m_worktree_create,
             'worktree_remove': self.m_worktree_remove,
             'claude_config': self.m_claude_config, 'claude_doc_write': self.m_claude_doc_write,
+            'accounts': self.m_accounts, 'account_create': self.m_account_create,
+            'account_login': self.m_account_login, 'account_login_code': self.m_account_login_code,
+            'account_login_cancel': self.m_account_login_cancel, 'account_remove': self.m_account_remove,
+            'account_current': self.m_account_current, 'account_rename': self.m_account_rename,
         }
 
     # -------------------------------------------------------------- output
@@ -429,6 +435,7 @@ class Agent:
                 self.due['askpass'] = t + POLL['askpass']
                 self.askpass.check()
                 self.openurl.check()
+                accounts.expire_logins()
         except Exception:
             log('poll failed:', traceback.format_exc())
 
@@ -505,6 +512,11 @@ class Agent:
             self.send({'id': rid, 'error': {'code': 'tmux_error', 'message': f'tmux: {e}'}})
         except winfs.WinfsError as e:
             self.send({'id': rid, 'error': {'code': e.code, 'message': str(e)}})
+        except accounts.AccountError as e:
+            err = {'code': e.code, 'message': e.message}
+            if e.data is not None:
+                err['data'] = e.data
+            self.send({'id': rid, 'error': err})
         except Exception as e:
             log(f'{method} failed:', traceback.format_exc())
             self.send({'id': rid, 'error': {'code': 'internal', 'message': f'внутренняя ошибка: {e}'}})
@@ -600,6 +612,9 @@ class Agent:
         resume = p_str(p, 'resume', required=False, pattern=paths.CHAT_ID_RE)
         name = p_str(p, 'name', required=False, max_len=64)
         command = p_str(p, 'command', required=False, default='claude')
+        account = p_str(p, 'account', required=False, pattern=ACCOUNT_RE) or accounts.current()
+        if not accounts.exists(account):
+            raise AgentError('not_found', 'аккаунт не найден', {'account': account})
         if command != 'claude':
             raise AgentError('bad_request', 'поддерживается только command=claude')
         if not tmux.available():
@@ -622,9 +637,15 @@ class Agent:
                 raise AgentError('exists', f'сессия «{name}» уже есть', {'session': name})
         else:
             name = tmux.unique_name(cwd)
-        window = tmux.new_session(name, cwd, tmux.claude_command(resume))
+        config_dir = None if account == accounts.MAIN else accounts.account_dir(account)
+        window = tmux.new_session(name, cwd, tmux.claude_command(resume, config_dir))
+        if config_dir:
+            try:
+                tmux.set_account(name, account)
+            except tmux.TmuxError as e:      # the chat runs; only the mark in the app is missing
+                log('set_account failed:', e)
         self.soon('sessions', 'tmux')
-        return {'session': name, 'window': window}
+        return {'session': name, 'window': window, 'account': account}
 
     def m_focus_window(self, p):
         name = p_session(p)
@@ -753,7 +774,68 @@ class Agent:
         return usage.usage(p_int(p, 'maxAge', 60, 0, 86400))
 
     def m_limits(self, p):
-        return limits.limits(p_int(p, 'maxAge', 60, 0, 86400))
+        account = p_str(p, 'account', required=False, pattern=ACCOUNT_RE)
+        max_age = p_int(p, 'maxAge', 60, 0, 86400)
+        if not account or account == accounts.MAIN:
+            return limits.limits(max_age)
+        if not accounts.exists(account):
+            raise AgentError('not_found', 'аккаунт не найден', {'account': account})
+        return limits.limits(max_age, account=account, config_dir=accounts.account_dir(account))
+
+    # -------------------------------------------------------------- accounts (BACKLOG 23)
+    def _account_param(self, p, key='account'):
+        aid = p_str(p, key, pattern=ACCOUNT_RE)
+        if not accounts.exists(aid):
+            raise AgentError('not_found', 'аккаунт не найден', {'account': aid})
+        return aid
+
+    def m_accounts(self, p):
+        return accounts.list_all(p_int(p, 'maxAge', accounts.STATUS_TTL, 0, 86400))
+
+    def m_account_create(self, p):
+        name = p_str(p, 'name', max_len=200)
+        email = p_str(p, 'email', required=False, max_len=260)
+        aid = accounts.create(name, email)
+        return {'account': accounts.one(aid)}
+
+    def m_account_login(self, p):
+        aid = self._account_param(p)
+        email = p_str(p, 'email', required=False, max_len=260)
+        return {'url': accounts.start_login(aid, email)}
+
+    def m_account_login_code(self, p):
+        aid = self._account_param(p)
+        code = p.get('code')
+        # validated by hand (accounts.CODE_RE): p_str would echo a bad value into the error
+        if not isinstance(code, str) or len(code) > 2100:
+            raise AgentError('bad_request', 'неверный параметр code')
+        accounts.submit_code(aid, code)
+        p.pop('code', None)
+        return {'account': accounts.one(aid, max_age=0)}
+
+    def m_account_login_cancel(self, p):
+        return {'cancelled': accounts.cancel_login(self._account_param(p))}
+
+    def m_account_remove(self, p):
+        aid = self._account_param(p)
+        with self.state:
+            self.refresh_tmux()
+            in_use = {s.get('account') for s in self.tsess}
+        accounts.remove(aid, in_use)
+        try:
+            os.unlink(limits.cache_path(aid))
+        except OSError:
+            pass
+        return accounts.list_all()
+
+    def m_account_current(self, p):
+        accounts.set_current(self._account_param(p))
+        return accounts.list_all()
+
+    def m_account_rename(self, p):
+        aid = self._account_param(p)
+        accounts.remember(aid, p_str(p, 'name', max_len=200))
+        return accounts.list_all()
 
     def m_usage_report(self, p):
         days = p_int(p, 'days', 7, 1, 30)
@@ -983,6 +1065,7 @@ class Agent:
         chats.flush_index()
         self.askpass.shutdown()     # waiting sudo prompts exit 1: nobody is there to answer them
         self.openurl.shutdown()     # links fall back to the VM's own browser, if it has a desktop
+        accounts.shutdown()         # an unfinished `claude auth login` has nobody to bring it a code
         self.pool.shutdown(wait=True)
         try:      # the app is gone: do not leave our sshfs mounts behind a tunnel that no longer exists
             gone = winfs.cleanup()

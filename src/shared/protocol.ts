@@ -1,6 +1,8 @@
 // csagent protocol (docs/DESIGN.md §7): methods, params schemas, results, events.
 import { z } from 'zod';
 import type {
+  Account,
+  AccountList,
   Chat,
   ChatMessage,
   Doctor,
@@ -35,6 +37,11 @@ const path = z
 /** id of one app installation (userData/client-id): whose «Диск ПК» mount it is (BACKLOG 13) */
 const clientId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const empty = z.object({}).strict();
+/** a Claude Code account: "main" or a folder name in ~/.claude-accounts (BACKLOG 23) */
+export const ACCOUNT_RE = /^(main|[a-z0-9][a-z0-9-]{0,23})$/;
+const account = z.string().regex(ACCOUNT_RE);
+/** what the sign-in page shows: code#state (the agent checks it again) */
+export const LOGIN_CODE_RE = /^[A-Za-z0-9._~-]{8,1024}(#[A-Za-z0-9._~-]{8,1024})?$/;
 
 export const methodSchemas = {
   ping: empty,
@@ -53,6 +60,8 @@ export const methodSchemas = {
       resume: chatId.optional(),
       name: z.string().min(1).max(64).optional(),
       command: z.literal('claude').optional(),
+      /** absent: the current account (BACKLOG 23) */
+      account: account.optional(),
     })
     .strict(),
   focus_window: z.object({ session, window: z.string().regex(/^[0-9]{1,4}$/) }).strict(),
@@ -63,7 +72,20 @@ export const methodSchemas = {
   rename_chat: z.object({ chatId, title: z.string().max(200).nullable() }).strict(),
   create_project: z.object({ path, gitInit: z.boolean().optional() }).strict(),
   usage: z.object({ maxAge: z.number().int().min(0).max(86400).optional() }).strict(),
-  limits: z.object({ maxAge: z.number().int().min(0).max(86400).optional() }).strict(),
+  limits: z
+    .object({ maxAge: z.number().int().min(0).max(86400).optional(), account: account.optional() })
+    .strict(),
+  // Claude Code accounts (BACKLOG 23): list, add, sign in through `claude auth login`, current, remove
+  accounts: z.object({ maxAge: z.number().int().min(0).max(86400).optional() }).strict(),
+  account_create: z
+    .object({ name: z.string().min(1).max(40), email: z.string().email().max(254).optional() })
+    .strict(),
+  account_login: z.object({ account, email: z.string().email().max(254).optional() }).strict(),
+  account_login_code: z.object({ account, code: z.string().regex(LOGIN_CODE_RE) }).strict(),
+  account_login_cancel: z.object({ account }).strict(),
+  account_current: z.object({ account }).strict(),
+  account_rename: z.object({ account, name: z.string().min(1).max(40) }).strict(),
+  account_remove: z.object({ account }).strict(),
   usage_report: z
     .object({
       days: z.union([z.literal(7), z.literal(14), z.literal(30)]).optional(),
@@ -186,7 +208,7 @@ export interface MethodResults {
   chat_preview: { chat: Chat; tail: ChatMessage[] };
   project_preview: { project: Project; git: GitDetails | null; hasClaudeMd: boolean; entries: string[] };
   session_preview: SessionDetails;
-  new_session: { session: string; window: string };
+  new_session: { session: string; window: string; account?: string };
   focus_window: Record<string, never>;
   rename_session: { session: string };
   kill_session: Record<string, never>;
@@ -196,6 +218,14 @@ export interface MethodResults {
   create_project: { project: Project };
   usage: Usage;
   limits: Limits;
+  accounts: AccountList;
+  account_create: { account: Account };
+  account_login: { url: string };
+  account_login_code: { account: Account };
+  account_login_cancel: { cancelled: boolean };
+  account_current: AccountList;
+  account_rename: AccountList;
+  account_remove: AccountList;
   usage_report: UsageReport;
   doctor: Doctor;
   system: SystemStats;
@@ -446,6 +476,10 @@ export interface ClaudeConfig {
 export function methodTimeout(m: Method): number {
   if (m === 'doctor' || m === 'usage') return 60_000;
   if (m === 'winfs_mount') return 45_000;
+  // the agent waits up to 60 s for Claude Code to take the code, 25 s for the sign-in link
+  if (m === 'account_login_code') return 75_000;
+  if (m === 'account_login' || m === 'account_remove' || m === 'accounts' || m === 'account_create')
+    return 40_000;
   if (m === 'winfs_unmount' || m === 'pc_tunnel_reclaim') return 20_000;
   if (
     m === 'list_projects' ||

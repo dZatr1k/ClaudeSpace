@@ -19,7 +19,8 @@ import {
   type ShownLimit,
 } from '../../lib/limits';
 import { useConn } from '../../stores/conn';
-import { useData } from '../../stores/data';
+import { currentAccount, useData } from '../../stores/data';
+import { accountName, several } from '../../lib/accounts';
 import { Button } from '../ui/Button';
 
 const U = () => t.usage;
@@ -154,12 +155,15 @@ function LimitTile({ s, now }: { s: ShownLimit; now: number }) {
 function LimitsSection() {
   const online = useConn((c) => c.state.kind === 'online');
   const limits = useData((d) => d.limits);
+  // the current Claude Code account's limits (BACKLOG 23); its name in the title when there are several
+  const accounts = useData((d) => d.accounts);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(async (maxAge: number) => {
     setBusy(true);
     try {
-      useData.getState().setLimits(await agent('limits', { maxAge }));
+      const account = currentAccount(useData.getState());
+      useData.getState().setLimits(await agent('limits', { maxAge, account }), account);
       setErr(null);
     } catch (e) {
       setErr((e as Error).message);
@@ -188,7 +192,12 @@ function LimitsSection() {
   return (
     <section data-testid="usage-limits">
       <div className="mb-2 flex items-center gap-2">
-        <h3 className="text-[13px] font-semibold">{L().title}</h3>
+        <h3 className="text-[13px] font-semibold">
+          {L().title}
+          {several(accounts) && (
+            <span className="font-normal text-muted"> · {accountName(accounts, accounts?.current)}</span>
+          )}
+        </h3>
         {plan && <span className="text-[12px] text-muted">{plan}</span>}
         <span className="flex-1" />
         {limits?.at && <span className="text-[12px] text-faint">{L().at(formatStamp(limits.at, now))}</span>}

@@ -20,7 +20,9 @@ let limitsServer: Server | null = null;
 let limitsUrl = '';
 let limitsStatus = 200;
 
-async function launch(): Promise<{ app: ElectronApplication; win: Page; errors: string[] }> {
+async function launch(
+  extraEnv: Record<string, string> = {},
+): Promise<{ app: ElectronApplication; win: Page; errors: string[] }> {
   const app = await electron.launch({
     executablePath: join(ROOT, 'node_modules', 'electron', 'dist', 'electron'),
     args: ['--no-sandbox', ROOT],
@@ -32,6 +34,7 @@ async function launch(): Promise<{ app: ElectronApplication; win: Page; errors: 
       TMUX: '',
       CSAGENT_HOSTNAME: 'vm',
       CLAUDESPACE_LIMITS_URL: limitsUrl,
+      ...extraEnv,
     } as Record<string, string>,
   });
   const win = await app.firstWindow();
@@ -141,9 +144,17 @@ test.beforeAll(async () => {
       },
     ],
   };
-  limitsServer = createServer((_req, res) => {
+  // a second account (the accounts test) signs in with its own token and has its own numbers
+  const answerWork = {
+    limits: [
+      { ...answer.limits[0], percent: 3, percent_precise: 3.1 },
+      { ...answer.limits[1], percent: 12, severity: 'normal' },
+    ],
+  };
+  limitsServer = createServer((req, res) => {
     res.writeHead(limitsStatus, { 'Content-Type': 'application/json' });
-    res.end(limitsStatus === 200 ? JSON.stringify(answer) : '{}');
+    const work = /work@example\.com/.test(req.headers.authorization ?? '');
+    res.end(limitsStatus === 200 ? JSON.stringify(work ? answerWork : answer) : '{}');
   });
   await new Promise<void>((r) => limitsServer?.listen(0, '127.0.0.1', r));
   limitsUrl = `http://127.0.0.1:${(limitsServer.address() as AddressInfo).port}/api/oauth/usage`;
@@ -536,7 +547,8 @@ test('main window, sidebar, terminal, overlays, reconnect, restore', async () =>
   const lim = win.getByTestId('usage-limits');
   await expect(lim).toContainText('Max 5x');
   await expect(lim).toContainText('Окно 5 часов');
-  await expect(lim).toContainText(/сброс в \d\d:\d\d, через 2 ч \d+ мин/);
+  // near midnight the reset falls on the next day: «сброс завтра в 00:56»
+  await expect(lim).toContainText(/сброс (завтра )?в \d\d:\d\d, через 2 ч \d+ мин/);
   await expect(lim).toContainText('Неделя, все модели');
   await expect(lim.getByRole('progressbar')).toHaveCount(2);
   await expect(lim.getByLabel('близко к лимиту')).toBeVisible();
@@ -694,4 +706,138 @@ test('main window, sidebar, terminal, overlays, reconnect, restore', async () =>
   expect(first.errors.filter((e) => !/Autofill|DevTools/.test(e))).toEqual([]);
   expect(errors.filter((e) => !/Autofill|DevTools/.test(e))).toEqual([]);
   await app.close();
+});
+
+// Claude Code accounts (BACKLOG 23): add one, sign in through the app's window, switch the current one, start a
+// chat on it, remove it. The fake claude prints the sign-in link from ~/.fake-login-url, a local page stands in for
+// claude.ai; main and the agent accept http://127.0.0.1 only with CLAUDESPACE_LOGIN_TEST=1.
+test('accounts: add, sign in through the window, switch, new chat, remove', async () => {
+  const signIn = createServer((req, res) => {
+    const path = (req.url ?? '').split('?')[0];
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    if (path === '/oauth/authorize')
+      res.end(
+        '<!doctype html><title>Sign in</title><h1>Sign in (test)</h1>' +
+          '<a id="authorize" href="/oauth/code/callback?code=good-code&state=good-state">Authorize</a>',
+      );
+    else res.end('<!doctype html><title>Code</title><p>good-code#good-state</p>');
+  });
+  await new Promise<void>((r) => signIn.listen(0, '127.0.0.1', r));
+  const port = (signIn.address() as AddressInfo).port;
+  writeFileSync(join(fh.home, '.fake-login-url'), `http://127.0.0.1:${port}/oauth/authorize?z-test`);
+  writeFileSync(join(fh.home, '.claude', '.fake-login'), 'main@example.com');
+  killTmux();
+  const { app, win, errors } = await launch({ CLAUDESPACE_LOGIN_TEST: '1' });
+  try {
+    await expect(win.getByTestId('status-usage')).toBeVisible({ timeout: 30_000 });
+    // one account: no switcher in the status bar
+    await expect(win.getByTestId('status-account')).toHaveCount(0);
+    await win.getByTestId('status-usage').click();
+    await win.getByRole('button', { name: 'Аккаунты', exact: true }).click();
+    const pane = win.getByTestId('accounts');
+    const main = pane.getByTestId('account-main');
+    await expect(main).toContainText('Основной');
+    await expect(main).toContainText('текущий');
+    await expect(main).toContainText('main@example.com · Max 5x');
+
+    // add: a bad address is caught before anything runs
+    await pane.getByRole('button', { name: 'Добавить аккаунт' }).click();
+    await win.getByLabel('Название').fill('Рабочий');
+    await win.getByLabel(/Почта аккаунта/).fill('work@example');
+    await expect(win.getByText('Проверьте адрес почты.')).toBeVisible();
+    await expect(win.getByRole('button', { name: 'Добавить и войти' })).toBeDisabled();
+    await win.getByLabel(/Почта аккаунта/).fill('work@example.com');
+    const opened = app.waitForEvent('window');
+    await win.getByRole('button', { name: 'Добавить и войти' }).click();
+    const login = win.getByTestId('account-login');
+    const loginDlg = win.getByRole('dialog', { name: 'Вход в аккаунт «Рабочий»' });
+    await expect(login).toHaveAttribute('data-step', 'waiting', { timeout: 20_000 });
+    await expect(login).toContainText('Войдите как work@example.com');
+    const signWin = await opened;
+    await expect(signWin.locator('#authorize')).toBeVisible();
+    await win.screenshot({ path: join(SHOTS, '34-account-login.png') });
+
+    // a pasted wrong code: Claude Code turns it down, the sign-in starts again
+    await login.getByLabel('Код со страницы входа').fill('not a code');
+    await login.getByRole('button', { name: 'Войти с этим кодом' }).click();
+    await expect(login).toContainText('Это не похоже на код');
+    await login.getByLabel('Код со страницы входа').fill('wrong-code#wrong-state');
+    await login.getByRole('button', { name: 'Войти с этим кодом' }).click();
+    await expect(login).toHaveAttribute('data-step', 'error', { timeout: 20_000 });
+    await expect(login).toContainText('Claude Code не принял код');
+    await expect.poll(() => signWin.isClosed()).toBe(true);
+    const reopened = app.waitForEvent('window');
+    await loginDlg.getByRole('button', { name: 'Начать вход заново' }).click();
+    await expect(login).toHaveAttribute('data-step', 'waiting', { timeout: 20_000 });
+    // the window's own «Authorize»: main takes the code from the address, the window closes
+    const signWin2 = await reopened;
+    await signWin2.locator('#authorize').click();
+    await expect(login).toHaveAttribute('data-step', 'done', { timeout: 20_000 });
+    await expect(login).toContainText('Вход выполнен: work@example.com, тариф Pro.');
+    await expect.poll(() => signWin2.isClosed()).toBe(true);
+    await loginDlg.getByRole('button', { name: 'Сделать текущим' }).click();
+    await expect(loginDlg).toHaveCount(0);
+    await expect(win.getByText('Новые чаты запускаются на аккаунте «Рабочий»')).toBeVisible();
+    const work = pane.getByTestId('account-work');
+    await expect(work).toContainText('текущий');
+    await expect(work).toContainText('work@example.com');
+    await expect(work).toContainText('5 ч: 3% · неделя: 12%');
+    await expect(main).toContainText('Сделать текущим');
+    await win.screenshot({ path: join(SHOTS, '35-accounts.png') });
+    await setTheme(win, 'light');
+    await win.screenshot({ path: join(SHOTS, '36-accounts-light.png') });
+    await setTheme(win, 'dark');
+    await win.keyboard.press('Escape');
+
+    // the status bar: the current account and a quick switch
+    const sw = win.getByTestId('status-account');
+    await expect(sw).toHaveText('Рабочий');
+    await sw.click();
+    await win.screenshot({ path: join(ROOT, 'test-results', 'status-account-menu.png') });
+    await win.getByRole('menuitem', { name: /Основной/ }).click();
+    await expect(sw).toHaveText('Основной');
+    await sw.click();
+    await win.getByRole('menuitem', { name: /Рабочий/ }).click();
+    await expect(sw).toHaveText('Рабочий');
+
+    // a new chat starts on the current account; the dialog offers the other one
+    await win.keyboard.press('Control+Shift+T');
+    const choice = win.getByRole('radiogroup', { name: 'Аккаунт' });
+    await expect(choice.getByRole('radio', { name: 'Рабочий' })).toHaveAttribute('aria-checked', 'true');
+    await win.screenshot({ path: join(ROOT, 'test-results', 'new-chat-account.png') });
+    await win.getByRole('button', { name: /projects\/Alpha$/ }).click();
+    await expect(win.locator('[data-term-state="live"]')).toBeVisible({ timeout: 30_000 });
+    const sessions = () => tmux('list-sessions', '-F', '#{session_name} #{@cs_account}').trim().split('\n');
+    await expect.poll(() => sessions().some((l) => / work$/.test(l))).toBe(true);
+    const sname = sessions()
+      .find((l) => / work$/.test(l))
+      ?.split(' ')[0] as string;
+    await expect(win.getByTestId(`session-${sname}`)).toContainText('Рабочий');
+    await expect
+      .poll(() => tmux('capture-pane', '-p', '-t', `=${sname}:`), { timeout: 15_000 })
+      .toContain(`cfg=${join(fh.home, '.claude-accounts', 'work')}`);
+
+    // removal: refused while a chat runs on the account, done once it ends
+    await win.getByTestId('status-usage').click();
+    await win.getByRole('button', { name: 'Аккаунты', exact: true }).click();
+    await work.getByRole('button', { name: 'Действия с аккаунтом «Рабочий»' }).click();
+    await win.getByRole('menuitem', { name: 'Удалить' }).click();
+    await win.getByRole('button', { name: 'Удалить аккаунт' }).click();
+    await expect(win.getByText(/запущены чаты: завершите их/)).toBeVisible();
+    await expect(work).toBeVisible();
+    tmux('kill-session', '-t', `=${sname}`);
+    await work.getByRole('button', { name: 'Действия с аккаунтом «Рабочий»' }).click();
+    await win.getByRole('menuitem', { name: 'Удалить' }).click();
+    await win.getByRole('button', { name: 'Удалить аккаунт' }).click();
+    await expect(win.getByText('Аккаунт «Рабочий» удалён')).toBeVisible();
+    await expect(work).toHaveCount(0);
+    await expect(main).toContainText('текущий');
+    expect(readdirSync(join(fh.home, '.claude-accounts'))).toEqual([]);
+    // the shared files stay where they were
+    expect(readdirSync(join(fh.home, '.claude'))).toContain('sessions');
+    expect(errors.filter((e) => !/Autofill|DevTools/.test(e))).toEqual([]);
+  } finally {
+    await app.close();
+    signIn.close();
+  }
 });

@@ -44,6 +44,37 @@ def assistant(text, ts, cwd, sid):
                 timestamp=ts, cwd=cwd, sessionId=sid)
 
 
+# `claude auth status|login|logout` of the fake claude (BACKLOG 23): the login is a .fake-login file with the e-mail in
+# the account's folder (CLAUDE_CONFIG_DIR, else ~/.claude); the code "good-code#good-state" is accepted. The link it
+# prints: the one in ~/.fake-login-url (the e2e serves its own sign-in page) or a claude.ai one.
+FAKE_AUTH = r'''if [ "$1" = auth ]; then
+  d="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+  case "$2" in
+    status)
+      if [ -f "$d/.fake-login" ]; then
+        printf '{"loggedIn":true,"authMethod":"claude.ai","email":"%s","subscriptionType":"pro","loginExpiresAt":"2027-01-12T02:21:59.101Z","orgId":"x"}\n' "$(cat "$d/.fake-login")"
+      else echo '{"loggedIn":false,"authMethod":"none"}'; fi
+      exit 0;;
+    login)
+      email=someone@example.com; [ "$3" = --email ] && email="$4"
+      echo "Opening browser to sign in..."; echo "If the browser didn't open, visit:"
+      url=https://claude.ai/oauth/authorize?z-test; [ -f "$HOME/.fake-login-url" ] && url="$(cat "$HOME/.fake-login-url")"
+      echo "$url&login_hint=$email"
+      printf 'Paste code here if prompted > '
+      read -r code
+      if [ "$code" = "good-code#good-state" ]; then
+        printf '%s' "$email" > "$d/.fake-login"
+        # a token for limits.py (the e2e limits server answers per token); never over ~/.claude's test secrets
+        [ -n "$CLAUDE_CONFIG_DIR" ] && printf '{"claudeAiOauth":{"accessToken":"sk-fake-%s","subscriptionType":"pro"}}' "$email" > "$d/.credentials.json"
+        echo "Login successful."; exit 0
+      fi
+      echo "Couldn't log in: That code wasn't accepted." >&2; exit 1;;
+    logout) rm -f "$d/.fake-login"; echo "Successfully logged out"; exit 0;;
+  esac
+fi
+'''
+
+
 class FakeHome:
     def __init__(self):
         self.root = tempfile.mkdtemp(prefix='cs-home-')
@@ -71,8 +102,8 @@ class FakeHome:
         os.makedirs(lb)
         fake = os.path.join(lb, 'claude-1.0.0')
         with open(fake, 'w') as f:
-            f.write('#!/bin/sh\n[ "$1" = --help ] && { echo "  -r, --resume [value]"; exit 0; }\n'
-                    'echo "fake claude $*"\nexec sleep 600\n')
+            f.write('#!/bin/sh\n[ "$1" = --help ] && { echo "  -r, --resume [value]"; exit 0; }\n' + FAKE_AUTH +
+                    'echo "fake claude $*${CLAUDE_CONFIG_DIR:+ cfg=$CLAUDE_CONFIG_DIR}"\nexec sleep 600\n')
         os.chmod(fake, 0o755)
         os.symlink(fake, os.path.join(lb, 'claude'))
         self.write_chats()

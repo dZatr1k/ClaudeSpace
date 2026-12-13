@@ -149,31 +149,41 @@ async function init() {
   // subscription limits (BACKLOG 24): one small request to Anthropic through the agent's limits.py, cached by the
   // agent for a minute, so the PC and the phone together ask at most once a minute. Every 2 minutes while shown.
   const LIMITS_EVERY = 2 * 60_000;
-  const refreshLimits = () => {
-    if (useConn.getState().state.kind !== 'online') return;
-    agent('limits', { maxAge: 60 }).then(
-      (l) => useData.getState().setLimits(l),
-      () => undefined,
-    );
+  // every account's limits (BACKLOG 23-24), one after another: each check is a limits.py process on the VM
+  let limitsRunning = false;
+  const refreshLimits = async () => {
+    if (useConn.getState().state.kind !== 'online' || limitsRunning) return;
+    limitsRunning = true;
+    try {
+      const list = await agent('accounts', {}).catch(() => null);
+      if (list) useData.getState().setAccounts(list);
+      const ids = (list ?? useData.getState().accounts)?.accounts.map((a) => a.id) ?? ['main'];
+      for (const id of ids) {
+        const l = await agent('limits', { maxAge: 60, account: id }).catch(() => null);
+        if (l) useData.getState().setLimits(l, id);
+      }
+    } finally {
+      limitsRunning = false;
+    }
   };
   const limitsStale = () => Date.now() - (useData.getState().limits?.checkedAt ?? 0) >= LIMITS_EVERY;
   useConn.subscribe((c, p) => {
     if (c.state.kind === 'online' && p.state.kind !== 'online') {
       refreshUsage(USAGE_EVERY / 1000);
-      refreshLimits();
+      void refreshLimits();
     }
   });
   refreshUsage(USAGE_EVERY / 1000);
-  refreshLimits();
+  void refreshLimits();
   setInterval(() => {
     if (!document.hidden) refreshUsage();
   }, USAGE_EVERY);
   setInterval(() => {
-    if (!document.hidden) refreshLimits();
+    if (!document.hidden) void refreshLimits();
   }, LIMITS_EVERY);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && usageStale()) refreshUsage();
-    if (!document.hidden && limitsStale()) refreshLimits();
+    if (!document.hidden && limitsStale()) void refreshLimits();
   });
 
   // persist workspace (debounced in main)

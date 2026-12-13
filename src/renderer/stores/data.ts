@@ -1,6 +1,7 @@
 // Lists from the VM, updated by agent events (never polled by the UI).
 import { create } from 'zustand';
 import type {
+  AccountList,
   Chat,
   DoctorWarning,
   Hello,
@@ -20,8 +21,12 @@ export interface DataState {
   system: SystemStats | null;
   doctor: DoctorWarning | null;
   usage: Usage | null;
-  /** subscription limits (agent limits, BACKLOG 24) */
+  /** subscription limits of the current account (agent limits, BACKLOG 24) */
   limits: Limits | null;
+  /** limits of every account by id (BACKLOG 23) */
+  limitsBy: Record<string, Limits>;
+  /** Claude Code accounts on the VM; null until the agent answered once */
+  accounts: AccountList | null;
   hello: Hello | null;
   /** lists come from the snapshot cache / last connection, not live */
   stale: boolean;
@@ -37,7 +42,14 @@ interface DataStore extends DataState {
   apply(event: string, data: unknown): void;
   markStale(): void;
   setUsage(u: Usage): void;
-  setLimits(l: Limits): void;
+  /** limits of one account; without an id: the current one */
+  setLimits(l: Limits, account?: string): void;
+  setAccounts(a: AccountList): void;
+}
+
+/** the account new chats start with ("main" until the agent says otherwise) */
+export function currentAccount(st: Pick<DataState, 'accounts'>): string {
+  return st.accounts?.current ?? 'main';
 }
 
 export function applyEvent(st: DataState, event: string, data: unknown): Partial<DataState> | null {
@@ -74,6 +86,8 @@ export const useData = create<DataStore>((set) => ({
   doctor: null,
   usage: null,
   limits: null,
+  limitsBy: {},
+  accounts: null,
   hello: null,
   stale: true,
   staleAt: null,
@@ -88,7 +102,9 @@ export const useData = create<DataStore>((set) => ({
       system: s.system,
       doctor: s.doctor,
       usage: s.usage,
-      limits: s.limits ?? null,
+      limitsBy: s.limitsBy ?? (s.limits ? { main: s.limits } : {}),
+      accounts: s.accounts ?? null,
+      limits: (s.limitsBy ?? {})[s.accounts?.current ?? 'main'] ?? s.limits ?? null,
       hello: s.hello,
       stale: true,
       staleAt: s.at,
@@ -101,7 +117,18 @@ export const useData = create<DataStore>((set) => ({
     }),
   markStale: () => set({ stale: true, staleAt: Date.now(), sessionsSynced: false }),
   setUsage: (u) => set({ usage: u }),
-  setLimits: (l) => set({ limits: l }),
+  setLimits: (l, account) =>
+    set((st) => {
+      const id = account ?? currentAccount(st);
+      const limitsBy = { ...st.limitsBy, [id]: l };
+      return { limitsBy, limits: limitsBy[currentAccount(st)] ?? null };
+    }),
+  setAccounts: (a) =>
+    set((st) => {
+      const ids = new Set(a.accounts.map((x) => x.id));
+      const limitsBy = Object.fromEntries(Object.entries(st.limitsBy).filter(([id]) => ids.has(id)));
+      return { accounts: a, limitsBy, limits: limitsBy[a.current] ?? null };
+    }),
 }));
 
 export const home = () => useData.getState().hello?.home ?? null;

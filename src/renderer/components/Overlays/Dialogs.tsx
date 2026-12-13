@@ -1,5 +1,6 @@
 import { CheckCircle2, Info, LoaderCircle, Plus, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import * as A from '../../actions';
 import { agent } from '../../bridge';
 import { t } from '../../i18n/ru';
@@ -11,6 +12,9 @@ import { branchFromName } from '../../lib/branch';
 import { createTask } from '../../lib/worktrees';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
+import { AccountLoginDialog, AddAccountDialog } from './Accounts';
+import { accountName, several } from '../../lib/accounts';
+import { currentAccount } from '../../stores/data';
 
 const close = () => useUi.getState().set({ dialog: null });
 const inputCls =
@@ -85,8 +89,59 @@ function Prompt({ d }: { d: Extract<Dialog, { kind: 'prompt' }> }) {
   );
 }
 
+/** which Claude Code account the new chat starts on (BACKLOG 23); shown only when there is more than one.
+ * A radio group: one tab stop, arrows move the choice. */
+function AccountChoice({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const list = useData((d) => d.accounts);
+  if (!list || !several(list)) return null;
+  const usable = list.accounts.filter((a) => a.loggedIn || a.id === value);
+  const move = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        ? 1
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+          ? -1
+          : 0;
+    if (!step || !usable.length) return;
+    e.preventDefault();
+    const i = usable.findIndex((a) => a.id === value);
+    const next = usable[(i + step + usable.length) % usable.length] as (typeof usable)[number];
+    onChange(next.id);
+    e.currentTarget.querySelector<HTMLElement>(`[data-account="${next.id}"]`)?.focus();
+  };
+  return (
+    <div
+      className="mb-2 flex flex-wrap items-center gap-1.5"
+      role="radiogroup"
+      aria-label={t.accounts.chatAccount}
+      onKeyDown={move}
+    >
+      <span className="mr-1 text-[12px] text-muted" aria-hidden>
+        {t.accounts.chatAccount}
+      </span>
+      {list.accounts.map((a) => (
+        <button
+          key={a.id}
+          type="button"
+          role="radio"
+          data-account={a.id}
+          aria-checked={value === a.id}
+          tabIndex={value === a.id ? 0 : -1}
+          disabled={!a.loggedIn}
+          title={a.loggedIn ? (a.email ?? undefined) : t.accounts.notLoggedIn}
+          className={`h-7 rounded-[6px] border px-2.5 text-[12px] transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45 ${value === a.id ? 'border-accent bg-selected font-semibold text-fg' : 'border-control text-muted hover:bg-hover hover:text-fg'}`}
+          onClick={() => onChange(a.id)}
+        >
+          {accountName(list, a.id)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function NewChat() {
   const home = useData((d) => d.hello?.home ?? null);
+  const [account, setAccount] = useState(() => currentAccount(useData.getState()));
   const [dirs, setDirs] = useState<string[] | null>(null);
   const [q, setQ] = useState('');
   const [other, setOther] = useState<string | null>(null);
@@ -101,7 +156,7 @@ function NewChat() {
   const list = useMemo(() => (dirs ?? []).filter((d) => matches(q, shortPath(d, home), d)), [dirs, q, home]);
   const pick = (d: string) => {
     close();
-    void A.newChat(d);
+    void A.newChat(d, account);
   };
   const submitOther = async () => {
     if (!other) return;
@@ -115,6 +170,7 @@ function NewChat() {
   };
   return (
     <Modal open onClose={close} title={t.dialogs.newChatTitle} width={520}>
+      <AccountChoice value={account} onChange={setAccount} />
       {other === null ? (
         <>
           <input
@@ -461,6 +517,10 @@ export function Dialogs() {
       );
     case 'newChat':
       return <NewChat />;
+    case 'addAccount':
+      return <AddAccountDialog />;
+    case 'accountLogin':
+      return <AccountLoginDialog />;
     case 'createProject':
       return <CreateProject />;
     case 'newTask':

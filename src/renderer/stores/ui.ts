@@ -3,7 +3,7 @@ import type { Selection, WorkspaceLayout } from '@shared/model';
 import type { Settings } from '@shared/settings';
 import type { AppInfo } from '@shared/ipc';
 
-export type SystemSection = 'usage' | 'doctor' | 'resources';
+export type SystemSection = 'usage' | 'accounts' | 'doctor' | 'resources';
 export type ClaudeSection = 'instructions' | 'memory' | 'mcp' | 'skills' | 'plugins' | 'hooks';
 export type SettingsSection =
   | 'connection'
@@ -37,6 +37,9 @@ export type Dialog =
     }
   | { kind: 'info'; title: string; body?: string }
   | { kind: 'newChat' }
+  | { kind: 'addAccount' }
+  /** the sign-in in progress lives in stores/login.ts */
+  | { kind: 'accountLogin' }
   | { kind: 'createProject'; path?: string }
   | { kind: 'newTask'; repo: string }
   | { kind: 'clone' }
