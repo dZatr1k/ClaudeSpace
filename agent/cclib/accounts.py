@@ -13,6 +13,10 @@ Login: `claude auth login [--email]` runs as a child of the agent with pipes. It
 the code the sign-in page shows; the app opens the link in a window of its own and hands the code back. The code is
 single-use and bound to this process (PKCE: only it holds the verifier), and the tokens stay with Claude Code. Status
 comes from `claude auth status --json` (email, plan, login expiry), never from the credentials file.
+Second way, for a user who works in the VM's desktop over RDP: $BROWSER is loginurl.py, which keeps the link Claude
+Code wanted to open (its page returns the code to Claude Code's own server on localhost). open_on_desktop() opens that
+link, and only that one, in a private window of the desktop's browser; after «Authorize» the login ends by itself and
+wait_login() reports it.
 
 The registry (~/.local/state/claudespace/accounts.json) holds names, the e-mail the login was started with and the
 current account: the one the agent starts new chats with when the caller names none (the PC, the phone).
@@ -23,7 +27,9 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
+import tempfile
 import threading
 import time
 
@@ -38,6 +44,10 @@ CODE_RE = re.compile(r'^[A-Za-z0-9._~-]{8,1024}(#[A-Za-z0-9._~-]{8,1024})?$')
 URL_RE = re.compile(r'https://(?:claude\.ai|claude\.com)/[^\s\x00-\x1f]{1,2000}')
 # tests (the e2e serves its own sign-in page): a link on this machine, only with CLAUDESPACE_LOGIN_TEST=1
 TEST_URL_RE = re.compile(r'(?:https://(?:claude\.ai|claude\.com)|http://127\.0\.0\.1:[0-9]{1,5})/[^\s\x00-\x1f]{1,2000}')
+# the link Claude Code hands $BROWSER: its sign-in page sends the code to Claude Code's server on localhost
+LOCAL_CALLBACK_RE = re.compile(r'[?&]redirect_uri=http%3A%2F%2Flocalhost%3A[0-9]{1,5}%2Fcallback(?:&|$)')
+X11_DIR = '/tmp/.X11-unix'
+X_SOCKET_RE = re.compile(r'^X([0-9]{1,4})$')
 ANSI_RE = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)')
 NAME_MAX = 40
 # shared with the main account (symlinks into ~/.claude); missing ones are skipped
@@ -51,6 +61,8 @@ STATUS_TIMEOUT = 20
 LOGIN_URL_WAIT = 25
 LOGIN_CODE_WAIT = 60
 LOGIN_TTL = 15 * 60
+LOGIN_KEEP_DONE = 120          # a login that ended stays known this long, for wait_login
+LOGIN_WAIT_MAX = 25
 MAIN_CONFIG_MAX = 32 * 1024 * 1024
 
 
@@ -182,11 +194,21 @@ def claude_bin():
     return shutil.which('claude')
 
 
-def claude_env(aid):
-    """A small environment for `claude auth …`: no CLAUDECODE or tokens of the agent's own environment."""
+def login_helper():
+    """loginurl.py next to the agent, None when it is missing or not executable (an agent from before 0.7.14)."""
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'loginurl.py')
+    return p if os.path.isfile(p) and os.access(p, os.X_OK) else None
+
+
+def claude_env(aid, url_file=None):
+    """A small environment for `claude auth …`: no CLAUDECODE or tokens of the agent's own environment. With url_file
+    (a login): BROWSER is loginurl.py, which writes the link Claude Code wants opened there; else nothing opens."""
+    helper = login_helper() if url_file else None
     env = {'HOME': paths.P.home, 'PATH': os.environ.get('PATH') or '/usr/bin:/bin',
            'LANG': os.environ.get('LANG') or 'C.UTF-8', 'TERM': 'dumb', 'NO_COLOR': '1',
-           'BROWSER': shutil.which('true') or '/bin/true'}
+           'BROWSER': helper or shutil.which('true') or '/bin/true'}
+    if helper:
+        env['CSAGENT_LOGIN_URL_FILE'] = url_file
     for k in ('USER', 'LOGNAME', 'XDG_RUNTIME_DIR'):
         if os.environ.get(k):
             env[k] = os.environ[k]
@@ -454,8 +476,10 @@ def remember(aid, name=None):
 class Login:
     """One `claude auth login` child: collects its output, finds the sign-in link, takes the code."""
 
-    def __init__(self, aid, proc):
+    def __init__(self, aid, proc, tmp=None):
         self.aid, self.proc, self.started = aid, proc, time.time()
+        self.tmp = tmp                  # private folder with the $BROWSER link (loginurl.py)
+        self.ended = None               # when the process was first seen gone
         self.out, self.err = [], []
         self.url = None
         self.found = threading.Event()
@@ -505,6 +529,30 @@ class Login:
                     f.close()
             except OSError:
                 pass
+        if self.tmp:
+            shutil.rmtree(self.tmp, ignore_errors=True)
+            self.tmp = None
+
+    def url_file(self):
+        return os.path.join(self.tmp, 'url') if self.tmp else None
+
+    def browser_url(self, wait=5.0):
+        """The link Claude Code handed $BROWSER (sign-in that returns to its localhost server), checked; or None."""
+        path = self.url_file()
+        end = time.time() + wait
+        while path:
+            try:
+                with safe_open(path, encoding='utf-8') as f:
+                    url = f.read(4097).strip()
+            except OSError:
+                url = ''
+            if url:
+                ok = len(url) <= 4096 and url_re().fullmatch(url) and LOCAL_CALLBACK_RE.search(url)
+                return url if ok else None
+            if time.time() >= end or not self.alive():
+                return None
+            time.sleep(0.1)
+        return None
 
     def message(self):
         """Claude Code's last words on stderr (or stdout), one line, for the app to show under its own text."""
@@ -536,23 +584,49 @@ def start_login(aid, email=None, wait=LOGIN_URL_WAIT):
         raise AccountError('no_claude', 'Claude Code не найден на VM')
     cancel_login(aid)
     cmd = [exe, 'auth', 'login'] + (['--email', em] if em else [])
+    tmp = _login_tmp()
     try:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                env=claude_env(aid), cwd=paths.P.home, start_new_session=True)
+                                env=claude_env(aid, os.path.join(tmp, 'url') if tmp else None),
+                                cwd=paths.P.home, start_new_session=True)
     except OSError as e:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
         raise AccountError('internal', f'не удалось запустить вход: {e}')
-    lg = Login(aid, proc)
+    lg = Login(aid, proc, tmp)
     with _lock:
         _logins[aid] = lg
     lg.found.wait(wait)
     if lg.url:
         return lg.url
+    _rc, msg = _finish(aid, lg)     # both outputs read to the end: the error is often the last line on stderr
+    raise AccountError('login_failed', 'Claude Code не выдал ссылку для входа', {'detail': msg} if msg else None)
+
+
+def _login_tmp():
+    """A private folder (0700) for loginurl.py's file, in the agent's run folder; None when there is no helper."""
+    if not login_helper():
+        return None
+    base = os.path.join(paths.P.cache, 'run')
+    try:
+        os.makedirs(base, mode=0o700, exist_ok=True)
+        return tempfile.mkdtemp(prefix='login-', dir=base)
+    except OSError:
+        return None
+
+
+def _finish(aid, lg):
+    """The login process ended: drop it, forget the cached status; -> (exit code, Claude Code's last line)."""
+    for t in lg.threads:
+        t.join(timeout=2)
+    rc = lg.proc.poll()
     msg = lg.message()
     lg.stop()
     with _lock:
         if _logins.get(aid) is lg:
             _logins.pop(aid)
-    raise AccountError('login_failed', 'Claude Code не выдал ссылку для входа', {'detail': msg} if msg else None)
+    forget_status(aid)
+    return rc, msg
 
 
 def submit_code(aid, code, wait=LOGIN_CODE_WAIT):
@@ -561,6 +635,9 @@ def submit_code(aid, code, wait=LOGIN_CODE_WAIT):
         raise AccountError('bad_request', 'это не похоже на код со страницы входа')
     with _lock:
         lg = _logins.get(aid)
+    if lg and not lg.alive() and lg.proc.poll() == 0:
+        _finish(aid, lg)            # it already logged in through the browser on the VM
+        return True
     if not lg or not lg.alive():
         raise AccountError('not_found', 'вход не начат или уже закрыт: начните заново', {'account': aid})
     try:
@@ -570,17 +647,10 @@ def submit_code(aid, code, wait=LOGIN_CODE_WAIT):
     except (OSError, ValueError):
         pass
     try:
-        rc = lg.proc.wait(timeout=wait)
+        lg.proc.wait(timeout=wait)
     except subprocess.TimeoutExpired:
-        rc = None
-    for t in lg.threads:
-        t.join(timeout=2)
-    msg = lg.message()
-    lg.stop()
-    with _lock:
-        if _logins.get(aid) is lg:
-            _logins.pop(aid)
-    forget_status(aid)
+        pass
+    rc, msg = _finish(aid, lg)      # still running after `wait`: stopped, rc None
     if rc != 0:
         raise AccountError('login_failed', 'Claude Code не принял код' if rc is not None
                            else 'Claude Code не ответил на код за %d с' % wait, {'detail': msg} if msg else None)
@@ -595,14 +665,175 @@ def cancel_login(aid):
     return lg is not None
 
 
-def expire_logins(ttl=LOGIN_TTL):
-    """Stop logins nobody finished (the agent's poll calls this)."""
+def expire_logins(ttl=LOGIN_TTL, keep_done=LOGIN_KEEP_DONE):
+    """Stop logins nobody finished (the agent's poll calls this). One that ended stays a while for wait_login."""
     now = time.time()
+    old = []
     with _lock:
-        old = [aid for aid, lg in _logins.items() if now - lg.started > ttl or not lg.alive()]
+        for aid, lg in _logins.items():
+            if lg.alive():
+                if now - lg.started > ttl:
+                    old.append(aid)
+            elif lg.ended is None:
+                lg.ended = now
+            elif now - lg.ended > keep_done:
+                old.append(aid)
     for aid in old:
         cancel_login(aid)
     return old
+
+
+def wait_login(aid, wait=LOGIN_WAIT_MAX):
+    """Wait up to `wait` s for the login to end on its own (the browser on the VM sent the code to Claude Code).
+    -> 'waiting' | 'done' | 'gone' (no login: cancelled, expired or finished by a code); a failed one raises."""
+    wait = max(0.0, min(float(wait), LOGIN_WAIT_MAX))
+    with _lock:
+        lg = _logins.get(aid)
+    if not lg:
+        return 'gone'
+    try:
+        lg.proc.wait(timeout=wait)
+    except subprocess.TimeoutExpired:
+        return 'waiting'
+    with _lock:
+        if _logins.get(aid) is not lg:
+            return 'gone'           # submit_code or a cancel took it meanwhile
+    rc, msg = _finish(aid, lg)
+    if rc != 0:
+        raise AccountError('login_failed', 'Claude Code не завершил вход', {'detail': msg} if msg else None)
+    return 'done'
+
+
+# ------------------------------------------------------------------ the browser on the VM's desktop
+def desktop_env():
+    """Environment for a browser in the user's graphical session on the VM (the RDP desktop), or None when there is
+    none. DISPLAY: the agent's own (local mode on a Linux desktop), else an X server socket of this user in
+    /tmp/.X11-unix (xrdp runs Xorg as the user), the newest one. The session bus: $XDG_RUNTIME_DIR/bus."""
+    env = {'HOME': paths.P.home, 'PATH': os.environ.get('PATH') or '/usr/bin:/bin',
+           'LANG': os.environ.get('LANG') or 'C.UTF-8'}
+    disp = os.environ.get('DISPLAY')
+    if disp:
+        env['DISPLAY'] = disp
+        if os.environ.get('XAUTHORITY'):
+            env['XAUTHORITY'] = os.environ['XAUTHORITY']
+    else:
+        found = []
+        try:
+            names = os.listdir(X11_DIR)
+        except OSError:
+            names = []
+        for name in names:
+            m = X_SOCKET_RE.match(name)
+            if not m:
+                continue
+            try:
+                st = os.lstat(os.path.join(X11_DIR, name))
+            except OSError:
+                continue
+            if stat.S_ISSOCK(st.st_mode) and st.st_uid == os.getuid():
+                found.append((st.st_mtime, int(m.group(1))))
+        if not found:
+            return None
+        env['DISPLAY'] = ':%d' % max(found)[1]
+    rt = os.environ.get('XDG_RUNTIME_DIR') or '/run/user/%d' % os.getuid()
+    if os.path.isdir(rt):
+        env['XDG_RUNTIME_DIR'] = rt
+        bus = os.path.join(rt, 'bus')
+        if os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
+            env['DBUS_SESSION_BUS_ADDRESS'] = os.environ['DBUS_SESSION_BUS_ADDRESS']
+        elif os.path.exists(bus):
+            env['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=' + bus
+    return env
+
+
+# default browser (xdg-settings) -> its program and the flag for a private window. A private window keeps the sign-in
+# away from the claude.ai account the browser may already be signed in to: «Authorize» would log that one in.
+PRIVATE = (('firefox', ('firefox',), '--private-window'),
+           ('chromium', ('chromium', 'chromium-browser'), '--incognito'),
+           ('google-chrome', ('google-chrome', 'google-chrome-stable'), '--incognito'),
+           ('brave', ('brave-browser', 'brave'), '--incognito'),
+           ('microsoft-edge', ('microsoft-edge', 'microsoft-edge-stable'), '--inprivate'))
+
+
+def default_browser(env):
+    """The desktop file of the default browser ('firefox.desktop'), '' when unknown. xdg-mime reads mimeapps.list and
+    needs none of the session's variables; xdg-settings without XDG_CURRENT_DESKTOP answers the generic
+    debian-sensible-browser, so it only comes second; last, what x-www-browser points to."""
+    for argv in (['xdg-mime', 'query', 'default', 'x-scheme-handler/https'], ['xdg-settings', 'get', 'default-web-browser']):
+        exe = shutil.which(argv[0], path=env['PATH'])
+        if not exe:
+            continue
+        try:
+            r = subprocess.run([exe] + argv[1:], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        name = r.stdout.decode('utf-8', 'replace').strip().lower()
+        if WORD_RE.match(name) and not name.startswith('debian-sensible-browser'):
+            return name
+    xw = shutil.which('x-www-browser', path=env['PATH'])
+    if xw:
+        base = os.path.basename(os.path.realpath(xw)).lower()
+        if WORD_RE.match(base):
+            return base + '.desktop'
+    return ''
+
+
+def browser_command(url, env):
+    """-> (argv, browser name or None, private window?)."""
+    desk = default_browser(env)
+    for key, bins, flag in PRIVATE:
+        if desk.startswith(key):
+            for b in bins:
+                exe = shutil.which(b, path=env['PATH'])
+                if exe:
+                    return [exe, flag, url], key, True
+    xo = shutil.which('xdg-open', path=env['PATH'])
+    if not xo:
+        return None, None, False
+    return [xo, url], (desk[:-len('.desktop')] if desk.endswith('.desktop') else None), False
+
+
+def open_on_desktop(aid):
+    """Open the pending login's $BROWSER link in a browser on the VM's desktop. -> {display, browser, private}."""
+    with _lock:
+        lg = _logins.get(aid)
+    if not lg or not lg.alive():
+        raise AccountError('not_found', 'вход не начат или уже закрыт: начните заново', {'account': aid})
+    url = lg.browser_url()
+    if not url:
+        raise AccountError('no_link', 'Claude Code не передал ссылку для браузера на VM: войдите через окно входа')
+    env = desktop_env()
+    if not env:
+        raise AccountError('no_desktop', 'на VM нет рабочего стола: подключитесь по RDP и повторите')
+    argv, name, private = browser_command(url, env)
+    if not argv:
+        raise AccountError('no_desktop', 'на VM не найден браузер (xdg-open)')
+    try:
+        proc = subprocess.Popen(argv, env=env, cwd=paths.P.home, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+    except OSError as e:
+        raise AccountError('open_failed', f'не удалось открыть браузер на VM: {e}')
+    try:
+        rc = proc.wait(timeout=8)
+    except subprocess.TimeoutExpired:
+        rc = None                   # a browser that started a new instance keeps running: fine
+        threading.Thread(target=proc.wait, daemon=True).start()
+    err = b''
+    if rc is not None:
+        try:
+            err = proc.stderr.read(2000) or b''
+        except (OSError, ValueError):
+            err = b''
+    try:
+        proc.stderr.close()
+    except OSError:
+        pass
+    if rc not in (None, 0):
+        lines = [ln.strip() for ln in err.decode('utf-8', 'replace').splitlines() if ln.strip()]
+        detail = url_re().sub('…', lines[-1])[:300] if lines else ''
+        raise AccountError('open_failed', 'браузер на VM не открылся', {'detail': detail} if detail else None)
+    return {'display': env['DISPLAY'], 'browser': name, 'private': private}
 
 
 def shutdown():

@@ -787,6 +787,28 @@ test('accounts: add, sign in through the window, switch, new chat, remove', asyn
     await setTheme(win, 'light');
     await win.screenshot({ path: join(SHOTS, '36-accounts-light.png') });
     await setTheme(win, 'dark');
+
+    // signing in again, in the browser of the VM's desktop (RDP): the fake xdg-open plays it and «authorizes» once
+    // ~/.fake-no-authorize is gone; the login then ends by itself, no code to carry
+    writeFileSync(join(fh.home, '.fake-no-authorize'), '');
+    const opened3 = app.waitForEvent('window');
+    await work.getByRole('button', { name: 'Действия с аккаунтом «Рабочий»' }).click();
+    await win.getByRole('menuitem', { name: 'Войти' }).click();
+    await expect(login).toHaveAttribute('data-step', 'waiting', { timeout: 20_000 });
+    const signWin3 = await opened3;
+    await loginDlg.getByRole('button', { name: 'Открыть на VM (RDP)' }).click();
+    await expect(login).toContainText('На рабочем столе VM (RDP) открыт браузер', { timeout: 20_000 });
+    await expect.poll(() => signWin3.isClosed()).toBe(true);
+    expect(readFileSync(join(fh.home, '.fake-opened'), 'utf8')).toContain(
+      'redirect_uri=http%3A%2F%2Flocalhost%3A45678%2Fcallback',
+    );
+    await expect(loginDlg.getByRole('button', { name: 'Открыть на VM снова' })).toBeVisible();
+    await win.screenshot({ path: join(SHOTS, '37-account-login-vm.png') });
+    rmSync(join(fh.home, '.fake-no-authorize'));
+    writeFileSync(join(fh.home, '.fake-authorized'), '');
+    await expect(login).toHaveAttribute('data-step', 'done', { timeout: 30_000 });
+    await expect(login).toContainText('Вход выполнен: work@example.com');
+    await loginDlg.getByRole('button', { name: 'Готово' }).click();
     await win.keyboard.press('Escape');
 
     // the status bar: the current account and a quick switch

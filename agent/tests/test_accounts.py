@@ -14,6 +14,7 @@ import ast
 import json
 import os
 import stat
+import subprocess
 import sys
 import time
 import unittest
@@ -217,6 +218,108 @@ class AccountsTest(unittest.TestCase):
         self.assertEqual(e.exception.code, 'login_failed')
         self.assertEqual(e.exception.data, {'detail': 'Error: no network'})
 
+    def test_login_in_the_browser_on_the_vm(self):
+        """The RDP way: the link Claude Code gave $BROWSER opens on the VM's desktop, the login ends by itself."""
+        os.environ['DISPLAY'] = ':99'
+        aid = accounts.create('Work', 'w@example.com')
+        accounts.start_login(aid)
+        r = accounts.open_on_desktop(aid)
+        self.assertEqual(r, {'display': ':99', 'browser': 'fake-browser', 'private': False})
+        with open(os.path.join(self.home, '.fake-opened')) as f:
+            opened = f.read()
+        self.assertIn('redirect_uri=http%3A%2F%2Flocalhost%3A45678%2Fcallback', opened)
+        self.assertIn('login_hint=w@example.com', opened)
+        # the agent's poll runs meanwhile: an ended login stays known for wait_login
+        time.sleep(0.6)
+        accounts.expire_logins()
+        accounts.expire_logins()
+        self.assertEqual(accounts.wait_login(aid, 10), 'done')
+        a = accounts.one(aid)
+        self.assertTrue(a['loggedIn'])
+        self.assertFalse(a['loginPending'])
+        self.assertEqual(accounts.wait_login(aid, 1), 'gone')
+        run = os.path.join(self.home, '.cache', 'claudespace', 'run')
+        self.assertEqual([n for n in os.listdir(run) if n.startswith('login-')], [])     # the link's folder is gone
+        # the code arrives through the browser while the dialog still has the code field: no error either way
+        accounts.start_login(aid)
+        accounts.open_on_desktop(aid)
+        deadline = time.time() + 10
+        while accounts._logins[aid].alive() and time.time() < deadline:
+            time.sleep(0.1)
+        self.assertTrue(accounts.submit_code(aid, GOOD))
+
+    def test_a_private_window_of_the_default_browser(self):
+        os.environ['DISPLAY'] = ':99'
+        lb = os.path.join(self.home, '.local', 'bin')
+        for name, text in (('xdg-mime', '#!/bin/sh\necho firefox.desktop\n'),
+                           ('firefox', '#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/.fake-firefox"\n')):
+            with open(os.path.join(lb, name), 'w') as f:
+                f.write(text)
+            os.chmod(os.path.join(lb, name), 0o755)
+        aid = accounts.create('Work')
+        accounts.start_login(aid)
+        self.assertEqual(accounts.open_on_desktop(aid), {'display': ':99', 'browser': 'firefox', 'private': True})
+        with open(os.path.join(self.home, '.fake-firefox')) as f:
+            args = f.read().splitlines()
+        self.assertEqual(args[0], '--private-window')
+        self.assertIn('redirect_uri=http%3A%2F%2Flocalhost', args[1])
+        self.assertEqual(accounts.wait_login(aid, 0.5), 'waiting')
+        accounts.cancel_login(aid)
+        self.assertEqual(accounts.wait_login(aid, 0.5), 'gone')
+
+    def test_the_browser_on_the_vm_needs_a_desktop_and_the_right_link(self):
+        aid = accounts.create('Work')
+        with self.assertRaises(accounts.AccountError) as e:
+            accounts.open_on_desktop(aid)
+        self.assertEqual(e.exception.code, 'not_found')
+        os.environ.pop('DISPLAY', None)
+        empty = os.path.join(self.env.fh.root, 'x11')
+        os.makedirs(empty)
+        saved, accounts.X11_DIR = accounts.X11_DIR, empty
+        try:
+            self.assertIsNone(accounts.desktop_env())
+            accounts.start_login(aid)
+            with self.assertRaises(accounts.AccountError) as e:
+                accounts.open_on_desktop(aid)
+            self.assertEqual(e.exception.code, 'no_desktop')
+            # an X server socket of this user: its display
+            import socket
+            sk = socket.socket(socket.AF_UNIX)
+            sk.bind(os.path.join(empty, 'X12'))
+            try:
+                self.assertEqual(accounts.desktop_env()['DISPLAY'], ':12')
+            finally:
+                sk.close()
+        finally:
+            accounts.X11_DIR = saved
+        # only the link Claude Code gave, and only one that returns to localhost
+        os.environ['DISPLAY'] = ':99'
+        with open(accounts._logins[aid].url_file(), 'w') as f:
+            f.write('https://evil.example.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback')
+        with self.assertRaises(accounts.AccountError) as e:
+            accounts.open_on_desktop(aid)
+        self.assertEqual(e.exception.code, 'no_link')
+        with open(accounts._logins[aid].url_file(), 'w') as f:
+            f.write('https://claude.ai/oauth/authorize?redirect_uri=https%3A%2F%2Fevil.example.com%2Fcallback')
+        with self.assertRaises(accounts.AccountError) as e:
+            accounts.open_on_desktop(aid)
+        self.assertEqual(e.exception.code, 'no_link')
+        self.assertFalse(os.path.exists(os.path.join(self.home, '.fake-opened')))
+
+    def test_loginurl_helper_writes_only_a_plain_link(self):
+        script = os.path.join(fx.AGENT_DIR, 'loginurl.py')
+        out = os.path.join(self.env.fh.root, 'url')
+        env = {'PATH': os.environ['PATH'], 'CSAGENT_LOGIN_URL_FILE': out}
+        r = subprocess.run([script, 'https://claude.com/cai/oauth/authorize?x=1'], env=env)
+        self.assertEqual(r.returncode, 0)
+        with open(out) as f:
+            self.assertEqual(f.read(), 'https://claude.com/cai/oauth/authorize?x=1')
+        self.assertEqual(os.stat(out).st_mode & 0o777, 0o600)
+        os.unlink(out)
+        self.assertEqual(subprocess.run([script, 'https://claude.ai/a b'], env=env).returncode, 0)
+        self.assertFalse(os.path.exists(out))
+        self.assertEqual(subprocess.run([script, 'https://claude.ai/x'], env={'PATH': os.environ['PATH']}).returncode, 0)
+
     def test_remove_keeps_the_shared_files(self):
         aid = accounts.create('Work')
         accounts.start_login(aid)
@@ -275,7 +378,7 @@ class AgentAccountsTest(unittest.TestCase):
         fx.kill_tmux_server()
         self.fh = fx.FakeHome()
         self.log = os.path.join(self.fh.root, 'audit.log')
-        self.ag = fx.AgentProc(self.fh, audit_log=self.log)
+        self.ag = fx.AgentProc(self.fh, audit_log=self.log, env={'DISPLAY': ':99'})
         self.ag.wait_event('projects_changed')
 
     def tearDown(self):
@@ -307,6 +410,13 @@ class AgentAccountsTest(unittest.TestCase):
         self.ok('account_login', {'account': 'second'})
         acc = self.ok('account_login_code', {'account': 'second', 'code': GOOD})['account']
         self.assertTrue(acc['loggedIn'])
+        self.ok('account_login', {'account': 'second'})
+        r = self.ok('account_login_open', {'account': 'second'})
+        self.assertEqual((r['display'], r['private']), (':99', False))
+        w = self.ok('account_login_wait', {'account': 'second', 'wait': 10}, timeout=20)
+        self.assertEqual((w['state'], w['account']['loggedIn']), ('done', True))
+        self.assertEqual(self.ok('account_login_wait', {'account': 'second', 'wait': 0}), {'state': 'gone'})
+        self.assertEqual(self.err('account_login_wait', {'account': 'second', 'wait': 99})['code'], 'bad_request')
         self.ok('account_login', {'account': 'second'})
         self.assertEqual(self.ok('account_login_cancel', {'account': 'second'}), {'cancelled': True})
         self.assertEqual(self.err('account_login', {'account': 'nope'})['code'], 'not_found')

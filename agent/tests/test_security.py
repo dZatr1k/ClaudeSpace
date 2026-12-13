@@ -110,6 +110,8 @@ class DenyListTest(unittest.TestCase):
                      ('search_chats', {'searchId': 'sec', 'query': 'token', 'budgetSec': 30}),
                      ('accounts', {'maxAge': 0}), ('account_create', {'name': 'Sec'}),
                      ('account_login', {'account': 'sec'}),
+                     ('account_login_open', {'account': 'sec'}),
+                     ('account_login_wait', {'account': 'sec', 'wait': 1}),
                      ('account_login_code', {'account': 'sec', 'code': 'bad-code#bad-state'}),
                      ('account_current', {'account': 'sec'}), ('limits', {'account': 'sec', 'maxAge': 0}),
                      ('account_rename', {'account': 'sec', 'name': 'S'}), ('account_current', {'account': 'main'}),

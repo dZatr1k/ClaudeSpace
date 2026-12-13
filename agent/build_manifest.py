@@ -16,8 +16,9 @@ import csagent  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, 'resources', 'agent')
-# run directly: the agent by the app, askpass.py by sudo (SUDO_ASKPASS), openurl.py by Claude Code (BROWSER)
-EXECUTABLE = ('csagent.py', 'askpass.py', 'openurl.py')
+# run directly: the agent by the app, askpass.py by sudo (SUDO_ASKPASS), openurl.py by Claude Code (BROWSER),
+# loginurl.py by `claude auth login` (BROWSER, BACKLOG 23)
+EXECUTABLE = ('csagent.py', 'askpass.py', 'openurl.py', 'loginurl.py')
 
 
 def app_version():

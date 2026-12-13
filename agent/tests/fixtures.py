@@ -46,7 +46,9 @@ def assistant(text, ts, cwd, sid):
 
 # `claude auth status|login|logout` of the fake claude (BACKLOG 23): the login is a .fake-login file with the e-mail in
 # the account's folder (CLAUDE_CONFIG_DIR, else ~/.claude); the code "good-code#good-state" is accepted. The link it
-# prints: the one in ~/.fake-login-url (the e2e serves its own sign-in page) or a claude.ai one.
+# prints: the one in ~/.fake-login-url (the e2e serves its own sign-in page) or a claude.ai one. Like Claude Code it
+# also hands $BROWSER a link that returns to "its server on localhost"; the fake xdg-open below plays the browser on
+# the VM: it records the link and creates ~/.fake-authorized, and the login then ends by itself.
 FAKE_AUTH = r'''if [ "$1" = auth ]; then
   d="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
   case "$2" in
@@ -57,22 +59,39 @@ FAKE_AUTH = r'''if [ "$1" = auth ]; then
       exit 0;;
     login)
       email=someone@example.com; [ "$3" = --email ] && email="$4"
-      echo "Opening browser to sign in..."; echo "If the browser didn't open, visit:"
-      url=https://claude.ai/oauth/authorize?z-test; [ -f "$HOME/.fake-login-url" ] && url="$(cat "$HOME/.fake-login-url")"
-      echo "$url&login_hint=$email"
-      printf 'Paste code here if prompted > '
-      read -r code
-      if [ "$code" = "good-code#good-state" ]; then
+      ok() {
         printf '%s' "$email" > "$d/.fake-login"
         # a token for limits.py (the e2e limits server answers per token); never over ~/.claude's test secrets
         [ -n "$CLAUDE_CONFIG_DIR" ] && printf '{"claudeAiOauth":{"accessToken":"sk-fake-%s","subscriptionType":"pro"}}' "$email" > "$d/.credentials.json"
         echo "Login successful."; exit 0
-      fi
-      echo "Couldn't log in: That code wasn't accepted." >&2; exit 1;;
+      }
+      base=https://claude.ai; [ -f "$HOME/.fake-login-url" ] && base="$(sed -E 's#^(https?://[^/]+).*#\1#' "$HOME/.fake-login-url")"
+      [ -n "$BROWSER" ] && "$BROWSER" "$base/oauth/authorize?code=true&redirect_uri=http%3A%2F%2Flocalhost%3A45678%2Fcallback&state=s&login_hint=$email"
+      echo "Opening browser to sign in..."; echo "If the browser didn't open, visit:"
+      url=https://claude.ai/oauth/authorize?z-test; [ -f "$HOME/.fake-login-url" ] && url="$(cat "$HOME/.fake-login-url")"
+      echo "$url&login_hint=$email"
+      printf 'Paste code here if prompted > '
+      # the code is read whole in the background (read -t could time out halfway through a line and lose its start)
+      rm -f "$d/.fake-code" "$d/.fake-code.tmp"
+      exec 3<&0
+      ( IFS= read -r code <&3; printf '%s' "$code" > "$d/.fake-code.tmp"; mv "$d/.fake-code.tmp" "$d/.fake-code" ) &
+      while :; do
+        if [ -f "$HOME/.fake-authorized" ]; then rm -f "$HOME/.fake-authorized"; ok; fi
+        if [ -f "$d/.fake-code" ]; then
+          code="$(cat "$d/.fake-code")"; rm -f "$d/.fake-code"
+          [ "$code" = "good-code#good-state" ] && ok
+          [ -z "$code" ] && { echo "Couldn't log in: no code." >&2; exit 1; }
+          echo "Couldn't log in: That code wasn't accepted." >&2; exit 1
+        fi
+        sleep 0.1
+      done;;
     logout) rm -f "$d/.fake-login"; echo "Successfully logged out"; exit 0;;
   esac
 fi
 '''
+# the browser on the VM's desktop for the tests: never a real one (accounts.open_on_desktop)
+FAKE_XDG_SETTINGS = '#!/bin/sh\necho fake-browser.desktop\n'      # xdg-mime and xdg-settings alike
+FAKE_XDG_OPEN = '#!/bin/sh\nprintf "%s" "$1" > "$HOME/.fake-opened"\n[ -f "$HOME/.fake-no-authorize" ] || touch "$HOME/.fake-authorized"\n'
 
 
 class FakeHome:
@@ -102,10 +121,15 @@ class FakeHome:
         os.makedirs(lb)
         fake = os.path.join(lb, 'claude-1.0.0')
         with open(fake, 'w') as f:
-            f.write('#!/bin/sh\n[ "$1" = --help ] && { echo "  -r, --resume [value]"; exit 0; }\n' + FAKE_AUTH +
+            f.write('#!/bin/bash\n[ "$1" = --help ] && { echo "  -r, --resume [value]"; exit 0; }\n' + FAKE_AUTH +
                     'echo "fake claude $*${CLAUDE_CONFIG_DIR:+ cfg=$CLAUDE_CONFIG_DIR}"\nexec sleep 600\n')
         os.chmod(fake, 0o755)
         os.symlink(fake, os.path.join(lb, 'claude'))
+        for name, text in (('xdg-mime', FAKE_XDG_SETTINGS), ('xdg-settings', FAKE_XDG_SETTINGS),
+                           ('xdg-open', FAKE_XDG_OPEN)):
+            with open(os.path.join(lb, name), 'w') as f:
+                f.write(text)
+            os.chmod(os.path.join(lb, name), 0o755)
         self.write_chats()
 
     def chat_path(self, project, sid, archived=False):

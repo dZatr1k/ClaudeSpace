@@ -45,7 +45,7 @@ SLOW = {'usage', 'doctor', 'system', 'project_preview', 'session_preview', 'mosh
         'fs_list', 'fs_read', 'git_status', 'git_diff', 'git_log', 'git_show', 'claude_send',
         'claude_config', 'claude_doc_write', 'git_worktrees', 'worktree_create', 'worktree_remove',
         'usage_report', 'limits', 'accounts', 'account_create', 'account_login', 'account_login_code',
-        'account_remove', 'account_rename'}
+        'account_login_open', 'account_login_wait', 'account_remove', 'account_rename'}
 TUNNEL_PORT = 2222
 CLAUDE_ACTION_RE = re.compile(r'^(interrupt|compact|clear|model)$')
 SCROLL_RE = re.compile(r'^(up|down|cancel)$')
@@ -63,7 +63,7 @@ def now_ms():
 
 def agent_files(base=HERE):
     """Files that make up the agent (relative paths), as in MANIFEST.json."""
-    out = ['askpass.py', 'csagent.py', 'limits.py', 'openurl.py']
+    out = ['askpass.py', 'csagent.py', 'limits.py', 'loginurl.py', 'openurl.py']
     for name in sorted(os.listdir(os.path.join(base, 'cclib'))):
         if name.endswith('.py'):
             out.append('cclib/' + name)
@@ -210,6 +210,7 @@ class Agent:
             'accounts': self.m_accounts, 'account_create': self.m_account_create,
             'account_login': self.m_account_login, 'account_login_code': self.m_account_login_code,
             'account_login_cancel': self.m_account_login_cancel, 'account_remove': self.m_account_remove,
+            'account_login_open': self.m_account_login_open, 'account_login_wait': self.m_account_login_wait,
             'account_current': self.m_account_current, 'account_rename': self.m_account_rename,
         }
 
@@ -812,6 +813,21 @@ class Agent:
         accounts.submit_code(aid, code)
         p.pop('code', None)
         return {'account': accounts.one(aid, max_age=0)}
+
+    def m_account_login_open(self, p):
+        """Open the pending login in the browser of the VM's desktop (RDP); only the link Claude Code gave."""
+        return accounts.open_on_desktop(self._account_param(p))
+
+    def m_account_login_wait(self, p):
+        aid = self._account_param(p)
+        wait = p.get('wait', 20)
+        if isinstance(wait, bool) or not isinstance(wait, (int, float)) or not 0 <= wait <= accounts.LOGIN_WAIT_MAX:
+            raise AgentError('bad_request', 'неверный параметр wait')
+        state = accounts.wait_login(aid, wait)
+        out = {'state': state}
+        if state == 'done':
+            out['account'] = accounts.one(aid, max_age=0)
+        return out
 
     def m_account_login_cancel(self, p):
         return {'cancelled': accounts.cancel_login(self._account_param(p))}

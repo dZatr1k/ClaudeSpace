@@ -2,8 +2,17 @@
 
 ## 0.7.14
 App:
+- Signing in to a Claude Code account can now happen in the VM's desktop (RDP): «Открыть на VM (RDP)» opens the
+  sign-in in a private window of the desktop's default browser (Firefox, Chromium, Chrome, Brave, Edge; others in a
+  normal window). After «Authorize» the login finishes by itself: the page hands the code straight to Claude Code on
+  the VM, nothing to copy. The dialog remembers the choice for the next sign-in.
 - The sign-in dialog of a Claude Code account says where the six-digit code from claude.ai's e-mail goes: into the
   sign-in window, not into the dialog's code field (which takes the long code shown after Authorize).
+
+Agent:
+- New methods `account_login_open` and `account_login_wait`. `claude auth login` now runs with `BROWSER` set to
+  `loginurl.py`, which only writes down the link Claude Code wanted to open; the agent opens that link, and no other,
+  when asked.
 
 Release:
 - A new version is published only when its update files are uploaded. Until now the release went public a minute or

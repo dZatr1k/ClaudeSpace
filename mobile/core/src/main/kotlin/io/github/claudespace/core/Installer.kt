@@ -54,8 +54,9 @@ class DirBundle(private val dir: File) : AgentBundle {
 
 const val REMOTE_DIR = ".local/lib/claudespace"
 
-/** files run directly: csagent.py by the app, askpass.py by sudo, openurl.py as BROWSER */
-val EXECUTABLE_FILES = setOf("csagent.py", "askpass.py", "openurl.py")
+/** files run directly: csagent.py by the app, askpass.py by sudo, openurl.py as BROWSER, loginurl.py as BROWSER of
+ * `claude auth login` */
+val EXECUTABLE_FILES = setOf("csagent.py", "askpass.py", "openurl.py", "loginurl.py")
 
 class InstallException(val reason: Reason, message: String) : Exception(message) {
     enum class Reason { NO_PYTHON, OLD_PYTHON, NO_TMUX, NEWER, VERIFY, UPLOAD }

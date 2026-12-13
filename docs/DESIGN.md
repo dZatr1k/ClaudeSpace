@@ -400,8 +400,10 @@ drag`), вкладки и кнопки — `no-drag`.
   3 д 4 ч». Справа одна главная кнопка по состоянию («Войти» или «Сделать текущим»), остальное в меню ⋯
   («Войти», «Переименовать», «Удалить» с подтверждением; основной удалить нельзя). Сверху «Обновить» и «Добавить
   аккаунт». Добавление: название и необязательная почта (её подставят на странице входа), «Добавить и войти».
-  Окно входа: шаги «Запускаю вход…» → «В отдельном окне открыт claude.ai…» (кнопки «Открыть окно входа», «Открыть
-  в браузере», «Скопировать ссылку» и поле «Код со страницы входа») → «Claude Code проверяет код…» → «Вход
+  Окно входа: шаги «Запускаю вход…» → «В отдельном окне открыт claude.ai…» (кнопки «Открыть на VM (RDP)»,
+  «Открыть окно входа», «Открыть в браузере на ПК», «Скопировать ссылку» и поле «Код со страницы входа»; на VM
+  открывается приватное окно браузера сеанса RDP, и вход завершается сам после Authorize; последний выбор
+  запоминается) → «Claude Code проверяет код…» → «Вход
   выполнен: почта, тариф» (если такая почта уже есть у другого аккаунта, предупреждение) или ошибка с текстом
   Claude Code и «Начать вход заново». Когда аккаунтов больше одного: в строке состояния слева от лимитов имя
   текущего с меню быстрого переключения (у каждого лимиты подсказкой), в «Новом чате» выбор аккаунта, у сессии в
@@ -876,6 +878,7 @@ DevTools — только в dev-сборке (`F12`).
 | `create_project` | `{path, gitInit?: bool}` | `{project}` | 1 |
 | `usage` | `{maxAge?: int=60}` | `Usage` | 1 |
 | `accounts` / `account_create` / `account_rename` / `account_current` / `account_remove` | `{maxAge?}` / `{name, email?}` / `{account, name}` / `{account}` / `{account}` | аккаунты Claude Code (BACKLOG 23, `cclib/accounts.py`): `{accounts: [{id, name, main, current, dir, email, plan, loggedIn, loginExpiresAt, statusError, loginPending}], current}`; `account_create` отвечает `{account}`. Удаление: не основной, не пока на нём запущен чат (`busy`) | ✅ |
+| `account_login_open` / `account_login_wait` | `{account}` / `{account, wait?: 0..25}` | вход через браузер рабочего стола VM (RDP): агент открывает ссылку, которую Claude Code передал своему `$BROWSER` (`loginurl.py`, только `https://claude.ai\|claude.com` с возвратом на `localhost`), → `{display, browser, private}`; ошибки `no_desktop`, `no_link`, `open_failed`. `account_login_wait` ждёт конца входа: `{state: waiting\|gone}` или `{state: done, account}`, неудача — `login_failed` | ✅ 0.7.14 |
 | `account_login` / `account_login_code` / `account_login_cancel` | `{account, email?}` / `{account, code}` / `{account}` | вход: агент запускает `claude auth login`, отдаёт `{url}` (только `https://claude.ai` или `claude.com`), принимает `code#state` и пишет его в stdin; ответ `{account}` после успеха или `login_failed` с `detail` (последняя строка Claude Code) | ✅ |
 | `limits` | `{maxAge?: int=60, account?: string}` | `Limits`: лимиты подписки, как в `/usage` Claude Code (`limits.py`, §7.6): `{ok, plan, tier, items: [{kind, group, percent, resetsAt, severity, active, scope}], at, checkedAt, error?, detail?}`. Кэш `~/.cache/claudespace/limits.json` на `maxAge`, общий для ПК и телефона; при ошибке остаются последние `items` со своим `at` | ✅ BACKLOG 24 |
 | `doctor` | `{full?: bool=false}` | `Doctor` | 1 |
@@ -970,7 +973,10 @@ DevTools — только в dev-сборке (`F12`).
   LANG, `BROWSER=true`, `CLAUDE_CONFIG_DIR` у не основного), токены окружения агента туда не попадают. Ссылка входа
   принимается только `https://claude.ai|claude.com/…` (с `CLAUDESPACE_LOGIN_TEST=1` ещё `http://127.0.0.1` для
   e2e), код только `[A-Za-z0-9._~-]` с одним `#`. Папка аккаунта только `~/.claude-accounts/<id>`, `id` по regex;
-  удаление не идёт по символическим ссылкам (сначала они убираются, папка-ссылка не удаляется вовсе).
+  удаление не идёт по символическим ссылкам (сначала они убираются, папка-ссылка не удаляется вовсе). Браузер на
+  рабочем столе VM агент открывает только со ссылкой, которую Claude Code сам отдал `$BROWSER` (её пишет
+  `loginurl.py` в папку 0700 агента), с проверкой хоста и возврата на localhost; ссылку от приложения он не берёт.
+  Окружение браузера собирается заново: HOME, PATH, LANG, DISPLAY, XDG_RUNTIME_DIR и адрес шины.
 - В общую библиотеку **не** переносится `ccdata.tg_send` (он читает `settings.local.json`): Telegram-уведомления
   doctor остаются в `ccdata.py` для `cc`.
 - Нет метода «выполнить команду». tmux вызывается через `subprocess.run([...])` списком аргументов, без shell.

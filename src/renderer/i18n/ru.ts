@@ -3,6 +3,16 @@
 // no em dash: colon, comma or a new sentence instead).
 import { plural } from '../lib/format';
 
+/** the browser the agent opened on the VM (account_login_open): xdg-settings name -> how people call it */
+const BROWSERS: Record<string, string> = {
+  firefox: 'Firefox',
+  chromium: 'Chromium',
+  'google-chrome': 'Chrome',
+  brave: 'Brave',
+  'microsoft-edge': 'Edge',
+};
+const browserName = (b: string | null) => (b && BROWSERS[b]) ?? 'браузера';
+
 export const ru = {
   appName: 'ClaudeSpace',
   // status words
@@ -626,11 +636,28 @@ export const ru = {
     windowClosed:
       'Окно входа закрыто. Откройте его снова или вставьте код ниже, если уже скопировали его со страницы входа.',
     reopen: 'Открыть окно входа',
-    inBrowser: 'Открыть в браузере',
+    onVm: 'Открыть на VM (RDP)',
+    onVmAgain: 'Открыть на VM снова',
+    onVmTip:
+      'Откроется браузер на рабочем столе VM, в сеансе RDP. После Authorize вход завершится сам, код переносить не нужно.',
+    vmOpening: 'Открываю браузер на VM…',
+    vmWaiting: (email: string | null, browser: string | null, priv: boolean) =>
+      [
+        priv
+          ? `На рабочем столе VM (RDP) открыто приватное окно ${browserName(browser)}.`
+          : 'На рабочем столе VM (RDP) открыт браузер. Если он уже вошёл в claude.ai под другим аккаунтом, сначала выйдите из него там: Authorize подтверждает тот аккаунт, под которым вошёл браузер.',
+        email
+          ? `Войдите как ${email} и нажмите Authorize: вход завершится сам.`
+          : 'Войдите в нужный аккаунт и нажмите Authorize: вход завершится сам.',
+        'Если claude.ai покажет шестизначный код из письма, введите его в том же окне.',
+      ].join(' '),
+    vmFailed: (e: string) => `Не удалось открыть на VM: ${e}`,
+    vmGone: 'вход на VM закрыт: начните заново',
+    inBrowser: 'Открыть в браузере на ПК',
     copyLink: 'Скопировать ссылку',
     linkCopied: 'Ссылка для входа скопирована',
     manualHint:
-      'Если входите в браузере: после Authorize на странице будет код, скопируйте его сюда. Если браузер уже вошёл в claude.ai под другим аккаунтом, откройте ссылку в окне инкогнито.',
+      'Если входите в браузере на ПК: после Authorize на странице будет код, скопируйте его сюда. Если браузер уже вошёл в claude.ai под другим аккаунтом, откройте ссылку в окне инкогнито.',
     code: 'Код со страницы входа',
     codePh: 'Вставьте код',
     badCode:

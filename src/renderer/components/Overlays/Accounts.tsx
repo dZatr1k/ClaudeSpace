@@ -8,6 +8,7 @@ import {
   ExternalLink,
   LoaderCircle,
   LogIn,
+  Monitor,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -27,7 +28,15 @@ import { shortPath } from '../../lib/format';
 import { planLabel } from '../../lib/limits';
 import { useConn } from '../../stores/conn';
 import { home, useData } from '../../stores/data';
-import { clearCodeError, closeLogin, openWindow, startLogin, submitCode, useLogin } from '../../stores/login';
+import {
+  clearCodeError,
+  closeLogin,
+  openOnVm,
+  openWindow,
+  startLogin,
+  submitCode,
+  useLogin,
+} from '../../stores/login';
 import { useUi } from '../../stores/ui';
 import { Button, IconButton } from '../ui/Button';
 import { DropdownMenu } from '../ui/Menu';
@@ -339,10 +348,32 @@ export function AccountLoginDialog() {
         )}
         {step === 'waiting' && url && (
           <>
-            <p className="leading-relaxed" role="status">
-              {flow.windowClosed ? T().windowClosed : T().waiting(acc?.email ?? null)}
-            </p>
+            {flow.where === 'vm' ? (
+              <p className="leading-relaxed" role="status">
+                {flow.vm.busy ? (
+                  <span className="flex items-center gap-2 text-muted">
+                    <LoaderCircle size={14} className="anim-spin" aria-hidden />
+                    {T().vmOpening}
+                  </span>
+                ) : flow.vm.error ? (
+                  <span className="flex items-start gap-2 text-st-error">
+                    <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden />
+                    {T().vmFailed(flow.vm.error)}
+                  </span>
+                ) : (
+                  T().vmWaiting(acc?.email ?? null, flow.vm.browser, flow.vm.private)
+                )}
+              </p>
+            ) : (
+              <p className="leading-relaxed" role="status">
+                {flow.windowClosed ? T().windowClosed : T().waiting(acc?.email ?? null)}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
+              <Button small onClick={() => void openOnVm()} disabled={flow.vm.busy} title={T().onVmTip}>
+                <Monitor size={13} aria-hidden />
+                {flow.where === 'vm' && !flow.vm.error ? T().onVmAgain : T().onVm}
+              </Button>
               <Button small onClick={() => void openWindow()}>
                 <LogIn size={13} aria-hidden />
                 {T().reopen}

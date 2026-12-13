@@ -83,6 +83,8 @@ export const methodSchemas = {
   account_login: z.object({ account, email: z.string().email().max(254).optional() }).strict(),
   account_login_code: z.object({ account, code: z.string().regex(LOGIN_CODE_RE) }).strict(),
   account_login_cancel: z.object({ account }).strict(),
+  account_login_open: z.object({ account }).strict(),
+  account_login_wait: z.object({ account, wait: z.number().min(0).max(25).optional() }).strict(),
   account_current: z.object({ account }).strict(),
   account_rename: z.object({ account, name: z.string().min(1).max(40) }).strict(),
   account_remove: z.object({ account }).strict(),
@@ -223,6 +225,9 @@ export interface MethodResults {
   account_login: { url: string };
   account_login_code: { account: Account };
   account_login_cancel: { cancelled: boolean };
+  /** the sign-in opened in the browser of the VM's desktop (RDP); private: in a private window */
+  account_login_open: { display: string; browser: string | null; private: boolean };
+  account_login_wait: { state: 'waiting' | 'gone' } | { state: 'done'; account: Account };
   account_current: AccountList;
   account_rename: AccountList;
   account_remove: AccountList;
@@ -478,6 +483,8 @@ export function methodTimeout(m: Method): number {
   if (m === 'winfs_mount') return 45_000;
   // the agent waits up to 60 s for Claude Code to take the code, 25 s for the sign-in link
   if (m === 'account_login_code') return 75_000;
+  // the agent waits up to 25 s for the login to end; opening the browser takes up to ~15 s
+  if (m === 'account_login_wait' || m === 'account_login_open') return 40_000;
   if (m === 'account_login' || m === 'account_remove' || m === 'accounts' || m === 'account_create')
     return 40_000;
   if (m === 'winfs_unmount' || m === 'pc_tunnel_reclaim') return 20_000;
