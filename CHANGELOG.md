@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.15
 App:
 - The status bar shows the subscription limits as two small meters, «5 ч ▬▭▭ 10%» and «неделя ▬▭▭ 15%», instead of
   plain text. A meter turns yellow from 75 % and red from 90 %; the tooltip still lists every limit.
