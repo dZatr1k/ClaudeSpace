@@ -11,6 +11,8 @@ import { useConn } from '../../stores/conn';
 import { useData } from '../../stores/data';
 import { activeTab, useTabs } from '../../stores/tabs';
 import { DropdownMenu } from '../ui/Menu';
+import { sessionAccount } from '../../lib/accounts';
+import { AccountBadge } from '../ui/AccountBadge';
 import { StatusIcon } from '../ui/StatusIcon';
 
 const btn =
@@ -20,6 +22,7 @@ export function ClaudeBar() {
   useTabs((s) => s.activeId);
   useTabs((s) => s.tabs);
   const sessions = useData((d) => d.sessions);
+  const accounts = useData((d) => d.accounts);
   const online = useConn((c) => c.state.kind === 'online');
   const [, tick] = useState(0);
   useEffect(() => {
@@ -32,6 +35,8 @@ export function ClaudeBar() {
   const s = sessions.find((x) => x.name === tab.session);
   const c = s ? primaryClaude(s) : null;
   if (!c) return null;
+  // which account this chat spends (BACKLOG 23): seen while looking at the chat, not only in the sidebar
+  const acc = sessionAccount(accounts, s);
 
   const idle = canCommand(c);
   const why = idle ? undefined : t.claudeBar.busy;
@@ -42,6 +47,19 @@ export function ClaudeBar() {
       aria-label={t.claudeBar.label}
       data-testid="claude-bar"
     >
+      {acc && (
+        <>
+          <span
+            className="flex min-w-0 max-w-[16ch] shrink-0 items-center gap-1.5 text-[12px] text-muted"
+            title={t.accounts.sessionAccount(acc.name)}
+            data-testid="claude-bar-account"
+          >
+            <AccountBadge a={acc} />
+            <span className="truncate">{acc.name}</span>
+          </span>
+          <span className="mx-1.5 h-3 w-px shrink-0 bg-line" />
+        </>
+      )}
       <StatusIcon status={claudeUi(c.status)} size={13} unknown={isUnknownStatus(c.status)} />
       <span className="tnum min-w-0 flex-1 truncate pl-1 text-[12px] text-muted" aria-live="polite">
         {statusLine(c.status, c.statusAt)}

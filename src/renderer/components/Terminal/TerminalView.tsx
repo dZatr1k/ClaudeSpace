@@ -13,6 +13,7 @@ import { attachFiles, attachToActive } from '../../lib/attach';
 import { useTabs } from '../../stores/tabs';
 import { paneRect } from '../../lib/panes';
 import { useTabInfo } from '../../lib/tabInfo';
+import { AccountBadge } from '../ui/AccountBadge';
 import { useUi } from '../../stores/ui';
 import { Button } from '../ui/Button';
 import { StatusIcon } from '../ui/StatusIcon';
@@ -218,6 +219,7 @@ function PaneHeader({ tab, active }: { tab: Tab; active: boolean }) {
       title={[info.chatTitle, info.path].filter(Boolean).join('\n')}
     >
       {tab.kind === 'tmux' ? <StatusIcon status={info.status} size={12} /> : null}
+      {info.account && <AccountBadge a={info.account} label={t.accounts.sessionAccount(info.account.name)} />}
       <span className={`truncate ${active ? 'font-medium' : ''}`}>{info.title}</span>
       {info.chatTitle && info.chatTitle !== info.title && (
         <span className="min-w-0 truncate text-faint">· {info.chatTitle}</span>

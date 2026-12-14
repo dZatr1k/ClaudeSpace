@@ -35,6 +35,7 @@ import { useUi } from '../../stores/ui';
 import { tabMenu } from '../menus';
 import { Button, IconButton, Kbd } from '../ui/Button';
 import { ContextMenu, DropdownMenu } from '../ui/Menu';
+import { AccountBadge } from '../ui/AccountBadge';
 import { StatusIcon } from '../ui/StatusIcon';
 
 function useNow(ms = 1000) {
@@ -224,7 +225,8 @@ function TabButton({
 }) {
   const info = useTabInfo(tab);
   const title = info.title;
-  const tip = [info.chatTitle, info.path, t.status[status] || status].filter(Boolean).join('\n');
+  const accTip = info.account ? t.accounts.sessionAccount(info.account.name) : null;
+  const tip = [info.chatTitle, info.path, accTip, t.status[status] || status].filter(Boolean).join('\n');
   return (
     <ContextMenu items={() => tabMenu(tab)}>
       <div
@@ -257,6 +259,7 @@ function TabButton({
           <SquareTerminal size={14} className="shrink-0 text-st-none" aria-hidden />
         )}
         <span className="min-w-0 flex-1 truncate">{title}</span>
+        {info.account && accTip && <AccountBadge a={info.account} label={accTip} />}
         <button
           aria-label={t.actions.closeTab}
           className={`rounded-[4px] p-0.5 text-muted hover:bg-selected hover:text-fg ${active ? 'opacity-70' : 'opacity-0 group-hover:opacity-70 focus-visible:opacity-100'} hover:!opacity-100`}

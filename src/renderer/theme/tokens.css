@@ -87,6 +87,19 @@
   --st-error: #f07462;
   --st-error-fg: #1a0f0a;
   --st-offline: #9a938a;
+  /* account badges (DESIGN.md §5.2): the mark in the color on a 16 % tint, 4.6:1 or more on every background */
+  --acc-gray: #b5afa7;
+  --acc-gray-soft: #b5afa729;
+  --acc-violet: #c3a6f5;
+  --acc-violet-soft: #c3a6f529;
+  --acc-teal: #5ecfc4;
+  --acc-teal-soft: #5ecfc429;
+  --acc-pink: #f29cc9;
+  --acc-pink-soft: #f29cc929;
+  --acc-indigo: #a3aef7;
+  --acc-indigo-soft: #a3aef729;
+  --acc-lime: #b9d36a;
+  --acc-lime-soft: #b9d36a29;
   --scrim: rgb(0 0 0 / 0.45);
   --shadow-pop: 0 6px 20px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(0 0 0 / 0.2);
   --shadow-modal: 0 18px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(0 0 0 / 0.25);
@@ -120,6 +133,19 @@
   --st-error: #b52a24;
   --st-error-fg: #ffffff;
   --st-offline: #665f57;
+  /* account badges: a 12 % tint */
+  --acc-gray: #57514b;
+  --acc-gray-soft: #57514b1f;
+  --acc-violet: #6c40aa;
+  --acc-violet-soft: #6c40aa1f;
+  --acc-teal: #0b635c;
+  --acc-teal-soft: #0b635c1f;
+  --acc-pink: #992d68;
+  --acc-pink-soft: #992d681f;
+  --acc-indigo: #3a4bbe;
+  --acc-indigo-soft: #3a4bbe1f;
+  --acc-lime: #4c5e09;
+  --acc-lime-soft: #4c5e091f;
   --scrim: rgb(40 30 20 / 0.25);
   --shadow-pop: 0 6px 20px rgb(60 40 20 / 0.12), 0 0 0 1px rgb(60 40 20 / 0.04);
   --shadow-modal: 0 18px 48px rgb(60 40 20 / 0.18), 0 0 0 1px rgb(60 40 20 / 0.05);

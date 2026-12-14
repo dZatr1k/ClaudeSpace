@@ -1,19 +1,13 @@
-import {
-  Check,
-  Cpu,
-  Gauge,
-  MessageCircleQuestion,
-  Stethoscope,
-  TriangleAlert,
-  UserRound,
-} from 'lucide-react';
+import { Cpu, Gauge, MessageCircleQuestion, Stethoscope, TriangleAlert, UserRound } from 'lucide-react';
 import * as A from '../../actions';
 import { accountName, limitsLine, several } from '../../lib/accounts';
+import { AccountBadge } from '../ui/AccountBadge';
 import { DropdownMenu } from '../ui/Menu';
 import { useState } from 'react';
 import { t } from '../../i18n/ru';
 import { formatAgo, formatLeft, formatTokens } from '../../lib/format';
-import { statusLimits } from '../../lib/limits';
+import { formatPct, statusLimits } from '../../lib/limits';
+import type { StatusBarLimit } from '../../lib/limits';
 import { useConn } from '../../stores/conn';
 import { useData } from '../../stores/data';
 import { useUi } from '../../stores/ui';
@@ -29,6 +23,7 @@ export function StatusBar() {
   const accounts = useData((d) => d.accounts);
   const limitsBy = useData((d) => d.limitsBy);
   const manyAccounts = several(accounts);
+  const cur = accounts?.accounts.find((a) => a.id === accounts.current);
   const sessions = useData((d) => d.sessions);
   const hello = useData((d) => d.hello);
   const staleAt = useData((d) => d.staleAt);
@@ -73,6 +68,40 @@ export function StatusBar() {
       </button>
       {pop && <ConnPopover where="status" onClose={() => setPop(false)} />}
       <span className="h-3 w-px bg-line" />
+      {accounts && manyAccounts && (
+        <>
+          {/* quick switch of the account new chats start on (BACKLOG 23) */}
+          <DropdownMenu
+            items={[
+              ...accounts.accounts.map((a) => ({
+                label: a.name,
+                icon: <AccountBadge a={a} />,
+                checked: a.current,
+                hint: a.loggedIn ? limitsLine(limitsBy[a.id]).text : t.accounts.notLoggedIn,
+                disabled: !online || (!a.loggedIn && !a.current),
+                run: () => void A.setCurrentAccount(a.id),
+              })),
+              'sep' as const,
+              {
+                label: t.accounts.manage,
+                icon: <UserRound size={14} />,
+                run: () => useUi.getState().set({ system: 'accounts' }),
+              },
+            ]}
+            trigger={
+              <button
+                className={`${item} ${online ? '' : 'text-faint'}`}
+                title={t.accounts.switchTip(accountName(accounts, accounts.current))}
+                data-testid="status-account"
+              >
+                {cur && <AccountBadge a={cur} />}
+                <span className="max-w-[14ch] truncate">{accountName(accounts, accounts.current)}</span>
+              </button>
+            }
+          />
+          <span className="h-3 w-px bg-line" />
+        </>
+      )}
       <button
         className={`${item} ${online ? '' : 'text-faint'}`}
         title={staleTip ?? t.statusBar.resourcesTip}
@@ -93,44 +122,12 @@ export function StatusBar() {
         Claude {ver ?? '?'} <span className={dColor}>{dText}</span>
       </button>
       <span className="h-3 w-px bg-line" />
-      {accounts && manyAccounts && (
-        <>
-          {/* quick switch of the account new chats start on (BACKLOG 23) */}
-          <DropdownMenu
-            items={[
-              ...accounts.accounts.map((a) => ({
-                label: a.name,
-                icon: a.current ? <Check size={14} /> : undefined,
-                hint: a.loggedIn ? limitsLine(limitsBy[a.id]).text : t.accounts.notLoggedIn,
-                disabled: !online || (!a.loggedIn && !a.current),
-                run: () => void A.setCurrentAccount(a.id),
-              })),
-              'sep' as const,
-              {
-                label: t.accounts.manage,
-                icon: <UserRound size={14} />,
-                run: () => useUi.getState().set({ system: 'accounts' }),
-              },
-            ]}
-            trigger={
-              <button
-                className={`${item} ${online ? '' : 'text-faint'}`}
-                title={t.accounts.switchTip(accountName(accounts, accounts.current))}
-                data-testid="status-account"
-              >
-                <UserRound size={13} aria-hidden />
-                <span className="max-w-[14ch] truncate">{accountName(accounts, accounts.current)}</span>
-              </button>
-            }
-          />
-          <span className="h-3 w-px bg-line" />
-        </>
-      )}
       <button
         className={`${item} ${online ? '' : 'text-faint'}`}
         title={staleTip ?? lim?.tip ?? (manyAccounts ? t.accounts.noLimitsTip : t.statusBar.usageTip)}
         onClick={() => useUi.getState().set({ system: 'usage' })}
         data-testid="status-usage"
+        aria-label={lim?.text}
       >
         {lim && lim.severity !== 'normal' ? (
           <TriangleAlert size={13} className={limColor} aria-hidden />
@@ -138,7 +135,11 @@ export function StatusBar() {
           <Gauge size={13} aria-hidden />
         )}
         {lim ? (
-          <span className={limColor}>{lim.text}</span>
+          <span className="flex items-center gap-2.5">
+            {lim.bars.map((b) => (
+              <LimitMeter key={b.label} b={b} />
+            ))}
+          </span>
         ) : block && !manyAccounts ? (
           // ccusage counts every account's chats (they share ~/.claude/projects): no estimate when there are several
           t.statusBar.usageWindow(formatTokens(block.tokens), formatLeft(block.leftMin))
@@ -156,5 +157,23 @@ export function StatusBar() {
         {t.statusBar.sessions(sessions.length, waiting)}
       </span>
     </footer>
+  );
+}
+
+const LEVEL = { normal: '', warning: 'font-medium text-st-waiting', critical: 'font-medium text-st-error' };
+
+/** «5 ч ▬▬▭▭ 34%»: the fill takes the text color, so it follows hover, offline and the limit's level */
+function LimitMeter({ b }: { b: StatusBarLimit }) {
+  return (
+    <span className={`flex items-center gap-1 ${LEVEL[b.severity]}`} data-limit={b.label}>
+      {b.label}
+      <span className="relative h-1 w-8 overflow-hidden rounded-full bg-line-strong" aria-hidden>
+        <span
+          className="absolute inset-y-0 left-0 rounded-full bg-current"
+          style={{ width: `${Math.min(100, Math.max(0, b.percent))}%` }}
+        />
+      </span>
+      {formatPct(b.percent)}
+    </span>
   );
 }

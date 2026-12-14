@@ -3,10 +3,25 @@ import glob
 import json
 import os
 
-from . import paths
+from . import paths, route
 from .paths import safe_open
 
 _cache = {}   # path -> (mtime, size, data)
+_config_dirs = {}   # (pid, procStart) -> CLAUDE_CONFIG_DIR or None
+CONFIG_DIR_CACHE = 1024
+
+
+def config_dir(pid, proc_start):
+    """CLAUDE_CONFIG_DIR the Claude process started with, which says what account it spends (BACKLOG 23, a chat
+    started by hand on a second account); '' when it is not set, None when the environment could not be read.
+    Only that variable is read
+    (route.environ_value). A process keeps the environment it started with, so the answer is cached."""
+    key = (pid, proc_start)
+    if key not in _config_dirs:
+        if len(_config_dirs) >= CONFIG_DIR_CACHE:
+            _config_dirs.clear()
+        _config_dirs[key] = route.environ_value(pid, 'CLAUDE_CONFIG_DIR', missing='')
+    return _config_dirs[key]
 
 
 def proc_alive(pid, proc_start):
@@ -55,7 +70,8 @@ def live():
             continue
         out.append(dict(chatId=sid, status=s.get('status') or '?', pid=pid, tmux=s.get('tmux') or None,
                         cwd=s.get('cwd'), name=s.get('name'), version=s.get('version'),
-                        statusAt=s.get('statusUpdatedAt') or s.get('updatedAt') or 0))
+                        statusAt=s.get('statusUpdatedAt') or s.get('updatedAt') or 0,
+                        configDir=config_dir(pid, s.get('procStart'))))
     return out
 
 

@@ -1,11 +1,15 @@
 // Context menus (right click / ⋯ button) built from a list of items.
 import * as CM from '@radix-ui/react-context-menu';
 import * as DM from '@radix-ui/react-dropdown-menu';
+import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { t } from '../../i18n/ru';
 
 export interface MenuItem {
   label: string;
   icon?: ReactNode;
+  /** the chosen one of several (the current account): a check after the label */
+  checked?: boolean;
   hint?: string;
   danger?: boolean;
   disabled?: boolean;
@@ -43,6 +47,12 @@ function Items({
               {it.icon}
             </span>
             <span className="flex-1">{it.label}</span>
+            {it.checked && (
+              <>
+                <Check size={14} className="shrink-0 text-accent-text" aria-hidden />
+                <span className="sr-only">{t.actions.chosen}</span>
+              </>
+            )}
             {it.hint && <span className="mono pl-4 text-[11px] text-faint">{it.hint}</span>}
           </Item>
         ),

@@ -45,7 +45,7 @@ SLOW = {'usage', 'doctor', 'system', 'project_preview', 'session_preview', 'mosh
         'fs_list', 'fs_read', 'git_status', 'git_diff', 'git_log', 'git_show', 'claude_send',
         'claude_config', 'claude_doc_write', 'git_worktrees', 'worktree_create', 'worktree_remove',
         'usage_report', 'limits', 'accounts', 'account_create', 'account_login', 'account_login_code',
-        'account_login_open', 'account_login_wait', 'account_remove', 'account_rename'}
+        'account_login_open', 'account_login_wait', 'account_remove', 'account_edit'}
 TUNNEL_PORT = 2222
 CLAUDE_ACTION_RE = re.compile(r'^(interrupt|compact|clear|model)$')
 SCROLL_RE = re.compile(r'^(up|down|cancel)$')
@@ -211,7 +211,7 @@ class Agent:
             'account_login': self.m_account_login, 'account_login_code': self.m_account_login_code,
             'account_login_cancel': self.m_account_login_cancel, 'account_remove': self.m_account_remove,
             'account_login_open': self.m_account_login_open, 'account_login_wait': self.m_account_login_wait,
-            'account_current': self.m_account_current, 'account_rename': self.m_account_rename,
+            'account_current': self.m_account_current, 'account_edit': self.m_account_edit,
         }
 
     # -------------------------------------------------------------- output
@@ -250,7 +250,7 @@ class Agent:
         self.tsess, self.panes = tmux.snapshot()
 
     def build_active(self):
-        by_sess = {}
+        by_sess, ran_on = {}, {}
         for pr in self.procs:
             pid = sessions.pane_id(pr)
             ps = self.panes.get(pid) if pid else None
@@ -258,9 +258,17 @@ class Agent:
                 by_sess.setdefault(ps[0], []).append({
                     'chatId': pr['chatId'], 'status': pr['status'], 'pid': pr['pid'], 'window': ps[1], 'pane': pid,
                     'name': pr.get('name'), 'statusAt': pr.get('statusAt') or 0})
+                acc = accounts.of_config_dir(pr.get('configDir'))
+                if acc and (ps[0] not in ran_on or pr['pid'] < ran_on[ps[0]][0]):
+                    ran_on[ps[0]] = (pr['pid'], acc)
         out = []
         for s in sorted(self.tsess, key=lambda s: -s['activity']):
-            out.append(dict(s, claude=sorted(by_sess.get(s['name'], []), key=lambda c: c['pid'])))
+            d = dict(s, claude=sorted(by_sess.get(s['name'], []), key=lambda c: c['pid']))
+            # the account Claude really runs on (its CLAUDE_CONFIG_DIR; the first Claude of the session) wins over
+            # the one the app started the session with: a chat started by hand with CLAUDE_CONFIG_DIR has no mark
+            if s['name'] in ran_on:
+                d['account'] = ran_on[s['name']][1]
+            out.append(d)
         return out
 
     def open_info(self):
@@ -836,7 +844,8 @@ class Agent:
         aid = self._account_param(p)
         with self.state:
             self.refresh_tmux()
-            in_use = {s.get('account') for s in self.tsess}
+            self.refresh_procs()
+            in_use = {s.get('account') for s in self.build_active()}
         accounts.remove(aid, in_use)
         try:
             os.unlink(limits.cache_path(aid))
@@ -848,9 +857,10 @@ class Agent:
         accounts.set_current(self._account_param(p))
         return accounts.list_all()
 
-    def m_account_rename(self, p):
+    def m_account_edit(self, p):
         aid = self._account_param(p)
-        accounts.remember(aid, p_str(p, 'name', max_len=200))
+        accounts.edit(aid, p_str(p, 'name', max_len=200), p_str(p, 'color', max_len=20),
+                      p_str(p, 'mark', required=False, max_len=20))
         return accounts.list_all()
 
     def m_usage_report(self, p):

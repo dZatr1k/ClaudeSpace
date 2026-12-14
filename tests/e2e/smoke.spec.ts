@@ -542,7 +542,9 @@ test('main window, sidebar, terminal, overlays, reconnect, restore', async () =>
   // «Расход»: subscription limits (fake endpoint), the current window and the week by day, project and model
   // (fake ccusage)
   const usageBtn = win.getByTestId('status-usage');
-  await expect(usageBtn).toHaveText('5 ч: 34% · неделя: 81%');
+  await expect(usageBtn).toHaveAccessibleName('5 ч: 34% · неделя: 81%');
+  await expect(usageBtn.locator('[data-limit="5 ч"]')).toHaveText('5 ч34%');
+  await expect(usageBtn.locator('[data-limit="неделя"]')).toHaveText('неделя81%');
   await usageBtn.click();
   const lim = win.getByTestId('usage-limits');
   await expect(lim).toContainText('Max 5x');
@@ -788,6 +790,35 @@ test('accounts: add, sign in through the window, switch, new chat, remove', asyn
     await win.screenshot({ path: join(SHOTS, '36-accounts-light.png') });
     await setTheme(win, 'dark');
 
+    // name and badge: a free color from the start, the mark and color the user picks
+    await expect(work.locator('[data-account-color]')).toHaveText('Р');
+    await expect(work.locator('[data-account-color]')).toHaveAttribute('data-account-color', 'violet');
+    await expect(main.locator('[data-account-color]')).toHaveAttribute('data-account-color', 'gray');
+    await work.getByRole('button', { name: 'Действия с аккаунтом «Рабочий»' }).click();
+    await win.getByRole('menuitem', { name: 'Изменить…' }).click();
+    const edit = win.getByRole('dialog', { name: 'Аккаунт «Рабочий»' });
+    await edit.getByLabel('Буквы на значке').fill('a b');
+    await expect(edit.getByText('На значке помещается один или два символа без пробелов.')).toBeVisible();
+    await expect(edit.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
+    await edit.getByLabel('Буквы на значке').fill('W2');
+    await edit.getByRole('radio', { name: 'розовый' }).click();
+    await expect(edit.getByRole('radio', { name: 'розовый' })).toHaveAttribute('aria-checked', 'true');
+    await edit.getByRole('radio', { name: 'розовый' }).press('ArrowRight');
+    await expect(edit.getByRole('radio', { name: 'синий' })).toHaveAttribute('aria-checked', 'true');
+    await expect(edit.getByRole('radio', { name: 'синий' })).toBeFocused();
+    await win.screenshot({ path: join(SHOTS, '38-account-edit.png') });
+    await setTheme(win, 'light');
+    await win.screenshot({ path: join(SHOTS, '39-account-edit-light.png') });
+    await setTheme(win, 'dark');
+    await edit.getByRole('button', { name: 'Сохранить' }).click();
+    await expect(edit).toHaveCount(0);
+    await expect(work.locator('[data-account-color]')).toHaveText('W2');
+    await expect(work.locator('[data-account-color]')).toHaveAttribute('data-account-color', 'indigo');
+    const reg = JSON.parse(
+      readFileSync(join(fh.home, '.local', 'state', 'claudespace', 'accounts.json'), 'utf8'),
+    );
+    expect(reg.accounts.work).toMatchObject({ name: 'Рабочий', color: 'indigo', mark: 'W2' });
+
     // signing in again, in the browser of the VM's desktop (RDP): the fake xdg-open plays it and «authorizes» once
     // ~/.fake-no-authorize is gone; the login then ends by itself, no code to carry
     writeFileSync(join(fh.home, '.fake-no-authorize'), '');
@@ -813,14 +844,16 @@ test('accounts: add, sign in through the window, switch, new chat, remove', asyn
 
     // the status bar: the current account and a quick switch
     const sw = win.getByTestId('status-account');
-    await expect(sw).toHaveText('Рабочий');
+    await expect(sw).toHaveAccessibleName('Рабочий');
+    await expect(sw.locator('[data-account-color]')).toHaveText('W2');
     await sw.click();
     await win.screenshot({ path: join(ROOT, 'test-results', 'status-account-menu.png') });
+    await expect(win.getByRole('menuitem', { name: /Рабочий.*\(выбран\)/ })).toBeVisible();
     await win.getByRole('menuitem', { name: /Основной/ }).click();
-    await expect(sw).toHaveText('Основной');
+    await expect(sw).toHaveAccessibleName('Основной');
     await sw.click();
     await win.getByRole('menuitem', { name: /Рабочий/ }).click();
-    await expect(sw).toHaveText('Рабочий');
+    await expect(sw).toHaveAccessibleName('Рабочий');
 
     // a new chat starts on the current account; the dialog offers the other one
     await win.keyboard.press('Control+Shift+T');
@@ -834,7 +867,50 @@ test('accounts: add, sign in through the window, switch, new chat, remove', asyn
     const sname = sessions()
       .find((l) => / work$/.test(l))
       ?.split(' ')[0] as string;
-    await expect(win.getByTestId(`session-${sname}`)).toContainText('Рабочий');
+    // the session row and its tab carry the account's badge
+    const badge = { name: 'Аккаунт Claude Code: Рабочий' };
+    await expect(win.getByTestId(`session-${sname}`).getByRole('img', badge)).toHaveText('W2');
+    await expect(
+      win.locator(`[data-tab="${sname}"][aria-selected="true"]`).getByRole('img', badge),
+    ).toHaveText('W2');
+    // Claude registered for its pane: the bar under the terminal names the account the chat spends. The registered
+    // pid is the fake claude itself (a child of the pane's shell), as with the real one: the agent reads the
+    // account from that process's CLAUDE_CONFIG_DIR
+    const [winId, paneId, panePid] = tmux(
+      'list-panes',
+      '-t',
+      `=${sname}`,
+      '-F',
+      '#{window_id} #{pane_id} #{pane_pid}',
+    )
+      .trim()
+      .split(' ') as [string, string, string];
+    const children = (pid: string): string[] => {
+      try {
+        return execFileSync('pgrep', ['-P', pid], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+      } catch {
+        return [];
+      }
+    };
+    let claudePid = panePid;
+    for (let kids = children(claudePid); kids[0]; kids = children(claudePid)) claudePid = kids[0];
+    expect(readFileSync(`/proc/${claudePid}/comm`, 'utf8').trim()).toBe('sleep'); // the fake claude's `exec sleep`
+    const procStart = readFileSync(`/proc/${claudePid}/stat`, 'utf8').split(')').pop()?.trim().split(' ')[19];
+    writeFileSync(
+      join(fh.home, '.claude', 'sessions', `${claudePid}.json`),
+      JSON.stringify({
+        pid: Number(claudePid),
+        sessionId: '22222222-2222-4222-8222-222222222222',
+        cwd: fh.alpha,
+        procStart,
+        status: 'idle',
+        statusUpdatedAt: Date.now(),
+        tmux: `${sname}:${winId}.${paneId}`,
+      }),
+    );
+    const barAcc = win.getByTestId('claude-bar-account');
+    await expect(barAcc).toHaveText('W2Рабочий', { timeout: 15_000 });
+    await win.screenshot({ path: join(ROOT, 'test-results', 'account-session.png') });
     await expect
       .poll(() => tmux('capture-pane', '-p', '-t', `=${sname}:`), { timeout: 15_000 })
       .toContain(`cfg=${join(fh.home, '.claude-accounts', 'work')}`);

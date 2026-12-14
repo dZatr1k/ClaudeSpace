@@ -15,14 +15,23 @@ import {
   RefreshCw,
   Trash2,
   TriangleAlert,
-  UserRound,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import type { Account } from '@shared/model';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { Account, AccountColor } from '@shared/model';
+import { ACCOUNT_COLORS } from '@shared/protocol';
 import * as A from '../../actions';
 import { AgentCallError, agent, invoke } from '../../bridge';
 import { t } from '../../i18n/ru';
-import { duplicateOf, limitsLine, loginNote, validEmail } from '../../lib/accounts';
+import {
+  accountColor,
+  defaultMark,
+  duplicateOf,
+  limitsLine,
+  loginNote,
+  validEmail,
+  validMark,
+} from '../../lib/accounts';
 import type { Tone } from '../../lib/accounts';
 import { shortPath } from '../../lib/format';
 import { planLabel } from '../../lib/limits';
@@ -38,6 +47,7 @@ import {
   useLogin,
 } from '../../stores/login';
 import { useUi } from '../../stores/ui';
+import { AccountBadge } from '../ui/AccountBadge';
 import { Button, IconButton } from '../ui/Button';
 import { DropdownMenu } from '../ui/Menu';
 import { Modal } from '../ui/Modal';
@@ -64,7 +74,7 @@ function AccountRow({ a, busy }: { a: Account; busy: boolean }) {
   const plan = planLabel(a.plan, limits?.tier ?? null);
   const menu = [
     { label: T().login, icon: <LogIn size={14} />, run: () => A.openAccountLogin(a.id) },
-    { label: T().rename, icon: <Pencil size={14} />, run: () => A.renameAccount(a) },
+    { label: T().edit, icon: <Pencil size={14} />, run: () => A.editAccount(a) },
     ...(a.main
       ? []
       : [
@@ -78,11 +88,7 @@ function AccountRow({ a, busy }: { a: Account; busy: boolean }) {
       data-testid={`account-${a.id}`}
       aria-current={a.current ? 'true' : undefined}
     >
-      <UserRound
-        size={16}
-        className={a.current ? 'shrink-0 text-accent-text' : 'shrink-0 text-muted'}
-        aria-hidden
-      />
+      <AccountBadge a={a} size="md" />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="truncate text-[13px] font-semibold" title={shortPath(a.dir, home())}>
@@ -283,6 +289,161 @@ export function AddAccountDialog() {
           >
             {emailBad ? T().badEmail : T().emailHint}
           </p>
+        </div>
+        {err && (
+          <p className="flex items-start gap-1.5 text-[12px] text-st-error" role="alert">
+            <TriangleAlert size={13} className="mt-px shrink-0" aria-hidden />
+            {err}
+          </p>
+        )}
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  );
+}
+
+/** the color swatches: each one is the badge itself in that color; a radio group (one tab stop, arrows move) */
+function ColorChoice({
+  value,
+  mark,
+  onChange,
+}: {
+  value: AccountColor;
+  mark: string;
+  onChange: (c: AccountColor) => void;
+}) {
+  const move = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        ? 1
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+          ? -1
+          : 0;
+    if (!step) return;
+    e.preventDefault();
+    const n = ACCOUNT_COLORS.length;
+    const next = ACCOUNT_COLORS[(ACCOUNT_COLORS.indexOf(value) + step + n) % n] as AccountColor;
+    onChange(next);
+    e.currentTarget.querySelector<HTMLElement>(`[data-color="${next}"]`)?.focus();
+  };
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="cs-acc-color" onKeyDown={move}>
+      {ACCOUNT_COLORS.map((c) => (
+        <button
+          key={c}
+          type="button"
+          role="radio"
+          data-color={c}
+          aria-checked={value === c}
+          aria-label={T().colors[c]}
+          title={T().colors[c]}
+          tabIndex={value === c ? 0 : -1}
+          className={`rounded-[8px] p-[3px] transition-colors duration-100 ${value === c ? 'bg-selected shadow-[inset_0_0_0_2px_var(--accent)]' : 'hover:bg-hover'}`}
+          onClick={() => onChange(c)}
+        >
+          <AccountBadge a={{ name: mark, mark, color: c }} size="lg" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function EditAccountDialog({ id }: { id: string }) {
+  const a = useData((d) => d.accounts?.accounts.find((x) => x.id === id));
+  const [name, setName] = useState(a?.name ?? '');
+  const [mark, setMark] = useState(a?.mark ?? '');
+  const [color, setColor] = useState<AccountColor>(a ? accountColor(a) : 'gray');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!a) return null;
+  const markBad = !validMark(mark);
+  const shown = mark.trim() || defaultMark(name || a.name);
+  const ok = name.trim() !== '' && !markBad && !busy;
+  const submit = async () => {
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const list = await agent('account_edit', {
+        account: a.id,
+        name: name.trim().slice(0, 40),
+        color,
+        mark: mark.trim() || null,
+      });
+      useData.getState().setAccounts(list);
+      closeDialog();
+    } catch (e) {
+      setErr(errText(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={closeDialog}
+      title={T().editTitle(a.name)}
+      width={460}
+      footer={
+        <>
+          <Button onClick={closeDialog}>{t.actions.cancel}</Button>
+          <Button variant="primary" onClick={() => void submit()} disabled={!ok}>
+            {busy && <LoaderCircle size={13} className="anim-spin" aria-hidden />}
+            {T().save}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="space-y-3"
+        data-testid="account-edit"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <p className="text-[12px] leading-snug text-muted">{T().editLead}</p>
+        <div>
+          <label htmlFor="cs-acc-edit-name" className="mb-1 block text-[12px] text-muted">
+            {T().name}
+          </label>
+          <input
+            id="cs-acc-edit-name"
+            autoFocus
+            maxLength={40}
+            className={inputCls}
+            placeholder={T().namePh}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <div>
+          <label htmlFor="cs-acc-edit-mark" className="mb-1 block text-[12px] text-muted">
+            {T().mark}
+          </label>
+          <div className="flex items-center gap-2">
+            <AccountBadge a={{ name: shown, mark: shown, color }} size="lg" />
+            <input
+              id="cs-acc-edit-mark"
+              maxLength={8}
+              className={inputCls.replace('w-full', 'w-20')}
+              placeholder={defaultMark(name || a.name)}
+              value={mark}
+              aria-invalid={markBad}
+              aria-describedby="cs-acc-edit-mark-hint"
+              onChange={(e) => setMark(e.target.value)}
+            />
+          </div>
+          <p
+            id="cs-acc-edit-mark-hint"
+            className={`mt-1 text-[12px] leading-snug ${markBad ? 'text-st-error' : 'text-faint'}`}
+          >
+            {markBad ? T().badMark : T().markHint}
+          </p>
+        </div>
+        <div>
+          <span id="cs-acc-color" className="mb-1 block text-[12px] text-muted">
+            {T().color}
+          </span>
+          <ColorChoice value={color} mark={shown} onChange={setColor} />
         </div>
         {err && (
           <p className="flex items-start gap-1.5 text-[12px] text-st-error" role="alert">

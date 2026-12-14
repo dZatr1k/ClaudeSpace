@@ -9,8 +9,13 @@ import {
   loginStartAllowed,
 } from '../../src/shared/login';
 import {
+  accountColor,
+  accountMark,
   accountName,
+  defaultMark,
   duplicateOf,
+  sessionAccount,
+  validMark,
   limitsLine,
   loginNote,
   several,
@@ -24,6 +29,8 @@ const DAY = 86_400_000;
 const acc = (x: Partial<Account>): Account => ({
   id: 'main',
   name: 'Основной',
+  color: 'gray',
+  mark: null,
   main: true,
   current: true,
   dir: '/home/u/.claude',
@@ -197,5 +204,47 @@ describe('limits by account in the store', () => {
     st.setLimits(limits(55, 1));
     expect(useData.getState().limitsBy.main?.items[0]?.percent).toBe(55);
     expect(applyEvent(useData.getState(), 'accounts_unknown_event', {})).toBeNull();
+  });
+});
+
+describe('account badges', () => {
+  it('shows the chosen mark, else the first letter of the name', () => {
+    expect(defaultMark('рабочий')).toBe('Р');
+    expect(defaultMark('  work')).toBe('W');
+    expect(defaultMark('🏠 home')).toBe('🏠');
+    expect(defaultMark('')).toBe('?');
+    expect(accountMark({ name: 'Рабочий', mark: null })).toBe('Р');
+    expect(accountMark({ name: 'Рабочий', mark: ' W2 ' })).toBe('W2');
+    expect(accountMark({ name: 'Рабочий', mark: '' })).toBe('Р');
+  });
+  it('takes one or two characters without spaces, emoji included', () => {
+    for (const ok of ['', '  ', 'Р', 'W2', '🏠', '🏠1']) expect(validMark(ok), ok).toBe(true);
+    for (const bad of ['abc', 'a b', 'a\u0007', '\u200b']) expect(validMark(bad), bad).toBe(false);
+  });
+  it('falls back to gray for a color it does not know', () => {
+    expect(accountColor({ color: 'teal' })).toBe('teal');
+    expect(accountColor({ color: 'neon' as never })).toBe('gray');
+  });
+  it('marks a session with its account only when there are several', () => {
+    const one: AccountList = { current: 'main', accounts: [acc({})] };
+    const two: AccountList = {
+      current: 'main',
+      accounts: [acc({}), acc({ id: 'work', name: 'Рабочий', main: false, current: false, color: 'violet' })],
+    };
+    const claude = [
+      { chatId: 'c', status: 'idle', pid: 1, window: null, pane: null, name: null, statusAt: 0 },
+    ];
+    expect(sessionAccount(one, { account: null, claude })).toBeNull();
+    expect(sessionAccount(two, { account: 'work', claude: [] })?.name).toBe('Рабочий');
+    // Claude in a session the app did not mark runs on the main account; a plain shell has none
+    expect(sessionAccount(two, { account: null, claude })?.id).toBe('main');
+    expect(sessionAccount(two, { account: null, claude: [] })).toBeNull();
+    // an account removed while its session still runs: its id, gray
+    expect(sessionAccount(two, { account: 'gone', claude })).toEqual({
+      id: 'gone',
+      name: 'gone',
+      color: 'gray',
+      mark: null,
+    });
   });
 });

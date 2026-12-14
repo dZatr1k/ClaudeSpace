@@ -23,8 +23,9 @@ MAX_ENVIRON = 256 * 1024
 ENV_NAME = 'CLAUDESPACE_APP'
 
 
-def environ_value(pid, name=ENV_NAME):
-    """One variable from the environment a process of ours started with (/proc/<pid>/environ), None if absent.
+def environ_value(pid, name=ENV_NAME, missing=None):
+    """One variable from the environment a process of ours started with (/proc/<pid>/environ); missing when the
+    environment was read and has no such variable, None when it could not be read.
     Only that variable is kept: the rest of a shell's environment may hold tokens and is never parsed or logged."""
     try:
         with open(f'/proc/{int(pid)}/environ', 'rb') as f:
@@ -35,7 +36,7 @@ def environ_value(pid, name=ENV_NAME):
     for item in raw.split(b'\0'):
         if item.startswith(key):
             return item[len(key):].decode('utf-8', 'replace')
-    return None
+    return missing
 
 
 def tmux_socket(value):

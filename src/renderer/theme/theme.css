@@ -26,6 +26,18 @@
   --color-st-error: var(--st-error);
   --color-st-error-fg: var(--st-error-fg);
   --color-st-offline: var(--st-offline);
+  --color-acc-gray: var(--acc-gray);
+  --color-acc-gray-soft: var(--acc-gray-soft);
+  --color-acc-violet: var(--acc-violet);
+  --color-acc-violet-soft: var(--acc-violet-soft);
+  --color-acc-teal: var(--acc-teal);
+  --color-acc-teal-soft: var(--acc-teal-soft);
+  --color-acc-pink: var(--acc-pink);
+  --color-acc-pink-soft: var(--acc-pink-soft);
+  --color-acc-indigo: var(--acc-indigo);
+  --color-acc-indigo-soft: var(--acc-indigo-soft);
+  --color-acc-lime: var(--acc-lime);
+  --color-acc-lime-soft: var(--acc-lime-soft);
   --font-sans: 'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
   --shadow-pop: var(--shadow-pop);

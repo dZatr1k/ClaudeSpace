@@ -21,7 +21,8 @@ export interface Session {
   path: string;
   command: string;
   claude: ClaudeProc[];
-  /** the Claude Code account the app started this session with (BACKLOG 23); null: the main one or not the app */
+  /** the Claude Code account (BACKLOG 23): the one its first Claude process runs on (CLAUDE_CONFIG_DIR, read by the
+   * agent), else the one the app started the session with; null: neither is known (the main one, or a plain shell) */
   account?: string | null;
 }
 
@@ -152,11 +153,18 @@ export interface Limits {
   detail?: string;
 }
 
+/** badge colors of accounts (tokens --acc-*); the agent's accounts.COLORS */
+export type AccountColor = 'gray' | 'violet' | 'teal' | 'pink' | 'indigo' | 'lime';
+
 /** A Claude Code account (BACKLOG 23): the main one (~/.claude) or a folder in ~/.claude-accounts. */
 export interface Account {
   /** "main" or the folder name */
   id: string;
   name: string;
+  /** the badge: its color (the agent picks a free one until the user chooses) and 1-2 characters (null: the
+   * name's first letter) */
+  color: AccountColor;
+  mark: string | null;
   main: boolean;
   /** new chats start with this account when nobody names one */
   current: boolean;

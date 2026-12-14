@@ -118,13 +118,22 @@ export function sessionReset(limits: Limits | null, now = Date.now()): number | 
   return s?.resetsAt && s.resetsAt > now ? s.resetsAt : null;
 }
 
+export interface StatusBarLimit {
+  label: string;
+  percent: number;
+  severity: Severity;
+}
+
 export interface StatusLimits {
+  /** «5 ч: 7% · неделя: 1%»: the menu hints and the accessible name of the status bar meters */
   text: string;
+  /** what the status bar meters show, in this order */
+  bars: StatusBarLimit[];
   severity: Severity;
   tip: string;
 }
 
-/** Status bar: «5 ч: 7% · неделя: 1%» (the fullest weekly limit), worst severity, a tooltip with all limits. */
+/** Status bar: the 5-hour window and the fullest weekly limit, worst severity, a tooltip with all limits. */
 export function statusLimits(limits: Limits | null, now = Date.now()): StatusLimits | null {
   if (!limits || !limits.items.length) return null;
   const all = limits.items.map((i) => shown(i, now));
@@ -132,16 +141,22 @@ export function statusLimits(limits: Limits | null, now = Date.now()): StatusLim
   const weekly = all
     .filter((s) => s !== session && (s.item.group === 'weekly' || s.item.kind.startsWith('weekly')))
     .sort((a, b) => b.percent - a.percent)[0];
-  const parts = [
-    session && `${L().shortSession}: ${formatPct(session.percent)}`,
-    weekly && `${L().shortWeek}: ${formatPct(weekly.percent)}`,
-  ].filter(Boolean) as string[];
-  const text = parts.length ? parts.join(' · ') : `${all[0]!.label}: ${formatPct(all[0]!.percent)}`;
+  const bar = (label: string, s: ShownLimit): StatusBarLimit => ({
+    label,
+    percent: s.percent,
+    severity: s.severity,
+  });
+  let bars = [session && bar(L().shortSession, session), weekly && bar(L().shortWeek, weekly)].filter(
+    Boolean,
+  ) as StatusBarLimit[];
+  if (!bars.length) bars = [bar(all[0]!.label, all[0]!)];
+  const text = bars.map((b) => `${b.label}: ${formatPct(b.percent)}`).join(' · ');
   const at = limits.at ? L().at(formatStamp(limits.at, now)) : '';
   const lines = all.map((s) => L().tipLine(s.label, formatPct(s.percent), resetText(s, now, false)));
   const tip = L().tip(planLabel(limits.plan, limits.tier) ?? '', lines, at);
   return {
     text,
+    bars,
     severity: worst(all),
     tip: limits.ok ? tip : `${tip}\n${L().errors[limits.error ?? 'helper']}`,
   };

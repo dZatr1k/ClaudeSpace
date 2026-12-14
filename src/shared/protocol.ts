@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type {
   Account,
+  AccountColor,
   AccountList,
   Chat,
   ChatMessage,
@@ -27,6 +28,14 @@ export const SESSION_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const chatId = z.string().regex(CHAT_ID_RE);
 /** model aliases `/model` accepts; the agent has the same list (CLAUDE_MODEL_RE) */
 export const CLAUDE_MODELS = ['default', 'opus', 'sonnet', 'haiku', 'opusplan', 'sonnet[1m]'] as const;
+export const ACCOUNT_COLORS = [
+  'gray',
+  'violet',
+  'teal',
+  'pink',
+  'indigo',
+  'lime',
+] as const satisfies readonly AccountColor[];
 export type ClaudeModel = (typeof CLAUDE_MODELS)[number];
 const session = z.string().regex(SESSION_RE);
 const path = z
@@ -86,7 +95,14 @@ export const methodSchemas = {
   account_login_open: z.object({ account }).strict(),
   account_login_wait: z.object({ account, wait: z.number().min(0).max(25).optional() }).strict(),
   account_current: z.object({ account }).strict(),
-  account_rename: z.object({ account, name: z.string().min(1).max(40) }).strict(),
+  account_edit: z
+    .object({
+      account,
+      name: z.string().min(1).max(40),
+      color: z.enum(ACCOUNT_COLORS),
+      mark: z.string().max(8).nullable().optional(),
+    })
+    .strict(),
   account_remove: z.object({ account }).strict(),
   usage_report: z
     .object({
@@ -229,7 +245,7 @@ export interface MethodResults {
   account_login_open: { display: string; browser: string | null; private: boolean };
   account_login_wait: { state: 'waiting' | 'gone' } | { state: 'done'; account: Account };
   account_current: AccountList;
-  account_rename: AccountList;
+  account_edit: AccountList;
   account_remove: AccountList;
   usage_report: UsageReport;
   doctor: Doctor;

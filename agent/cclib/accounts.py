@@ -18,7 +18,8 @@ Code wanted to open (its page returns the code to Claude Code's own server on lo
 link, and only that one, in a private window of the desktop's browser; after «Authorize» the login ends by itself and
 wait_login() reports it.
 
-The registry (~/.local/state/claudespace/accounts.json) holds names, the e-mail the login was started with and the
+The registry (~/.local/state/claudespace/accounts.json) holds names, the e-mail the login was started with, how the
+app marks each account (a color from COLORS and a mark of one or two characters, shown on a small badge) and the
 current account: the one the agent starts new chats with when the caller names none (the PC, the phone).
 """
 import datetime
@@ -32,6 +33,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import unicodedata
 
 from . import paths
 from .paths import safe_open
@@ -50,6 +52,10 @@ X11_DIR = '/tmp/.X11-unix'
 X_SOCKET_RE = re.compile(r'^X([0-9]{1,4})$')
 ANSI_RE = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)')
 NAME_MAX = 40
+# badge colors (the app's tokens --acc-<color>); the main account is gray until the user picks another one
+COLORS = ('gray', 'violet', 'teal', 'pink', 'indigo', 'lime')
+MAIN_COLOR = 'gray'
+MARK_MAX = 2
 # shared with the main account (symlinks into ~/.claude); missing ones are skipped
 SHARED = ('projects', 'sessions', 'session-env', 'CLAUDE.md', 'settings.json', 'hooks', 'skills', 'plugins', 'agents',
           'commands', 'output-styles', 'sounds', 'images', 'history.jsonl', 'file-history', 'paste-cache')
@@ -107,6 +113,20 @@ def clean_name(name):
     return s
 
 
+def clean_color(color):
+    return color if isinstance(color, str) and color in COLORS else None
+
+
+def clean_mark(mark):
+    """One or two visible characters (a letter, a digit, an emoji); None: none, the badge shows the name's first letter."""
+    if not isinstance(mark, str):
+        return None
+    s = mark.strip()
+    if not s or len(s) > MARK_MAX or any(unicodedata.category(ch)[0] in 'CZ' for ch in s):
+        return None
+    return s
+
+
 def clean_email(email):
     if email is None or email == '':
         return None
@@ -117,21 +137,25 @@ def clean_email(email):
 
 # ------------------------------------------------------------------ registry
 def load_registry():
-    """-> {'current': id, 'mainName': str|None, 'accounts': {id: {name, email, created}}}; broken file = empty."""
+    """-> {'current': id, 'mainName', 'mainColor', 'mainMark': str|None,
+    'accounts': {id: {name, email, created, color, mark}}}; broken file = empty."""
     try:
         with safe_open(registry_path()) as f:
             d = json.load(f)
     except (OSError, ValueError):
         d = None
-    reg = {'current': MAIN, 'mainName': None, 'accounts': {}}
+    reg = {'current': MAIN, 'mainName': None, 'mainColor': None, 'mainMark': None, 'accounts': {}}
     if not isinstance(d, dict):
         return reg
     for aid, a in (d.get('accounts') or {}).items() if isinstance(d.get('accounts'), dict) else ():
         if valid_id(aid) and aid != MAIN and isinstance(a, dict):
             email = a.get('email') if isinstance(a.get('email'), str) and EMAIL_RE.match(a['email']) else None
             created = a.get('created') if isinstance(a.get('created'), int) else None
-            reg['accounts'][aid] = {'name': clean_name(a.get('name')) or aid, 'email': email, 'created': created}
+            reg['accounts'][aid] = {'name': clean_name(a.get('name')) or aid, 'email': email, 'created': created,
+                                    'color': clean_color(a.get('color')), 'mark': clean_mark(a.get('mark'))}
     reg['mainName'] = clean_name(d.get('mainName'))
+    reg['mainColor'] = clean_color(d.get('mainColor'))
+    reg['mainMark'] = clean_mark(d.get('mainMark'))
     cur = d.get('current')
     reg['current'] = cur if valid_id(cur) else MAIN
     return reg
@@ -180,6 +204,54 @@ def known(reg=None):
 
 def exists(aid):
     return valid_id(aid) and any(k[0] == aid for k in known())
+
+
+def of_config_dir(cfg):
+    """The account a Claude process spends, from its CLAUDE_CONFIG_DIR: '' (not set) or ~/.claude -> main,
+    ~/.claude-accounts/<id> -> id; None (the environment was not readable), a relative path or a folder that is no
+    account -> None (unknown: the session keeps the account the app marked it with)."""
+    if cfg is None:
+        return None
+    if cfg == '':
+        return MAIN
+    if not os.path.isabs(cfg):
+        return None
+    try:
+        rp = os.path.realpath(cfg)
+        if rp == os.path.realpath(paths.P.claude_dir):
+            return MAIN
+        name = os.path.basename(rp)
+        if os.path.dirname(rp) == os.path.realpath(root()) and ID_RE.match(name) and name != MAIN:
+            return name
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _stored_style(reg, aid):
+    if aid == MAIN:
+        return reg['mainColor'], reg['mainMark']
+    a = reg['accounts'].get(aid) or {}
+    return a.get('color'), a.get('mark')
+
+
+def styles(reg, ids):
+    """-> {id: (color, mark)}: the stored color, else the first one no other account has (the main account: gray),
+    so two accounts look different before anyone picks a color. mark None: the name's first letter."""
+    stored = {aid: _stored_style(reg, aid) for aid in ids}
+    used = {c for c, _ in stored.values() if c}
+    free = [c for c in COLORS if c != MAIN_COLOR]
+    out = {}
+    for aid in ids:
+        color, mark = stored[aid]
+        if not color:
+            if aid == MAIN:
+                color = MAIN_COLOR
+            else:
+                color = next((c for c in free if c not in used), free[len(out) % len(free)])
+                used.add(color)
+        out[aid] = (color, mark)
+    return out
 
 
 def current():
@@ -279,8 +351,9 @@ def forget_status(aid=None):
 
 
 # ------------------------------------------------------------------ list
-def model(aid, name, email, cur, st):
+def model(aid, name, email, cur, st, style=(MAIN_COLOR, None)):
     return {'id': aid, 'name': name or ('Основной' if aid == MAIN else aid), 'main': aid == MAIN,
+            'color': style[0], 'mark': style[1],
             'current': aid == cur, 'dir': account_dir(aid), 'email': st.get('email') or email,
             'plan': st.get('plan'), 'loggedIn': st.get('loggedIn') is True,
             'loginExpiresAt': st.get('loginExpiresAt'), 'statusError': st.get('error'),
@@ -291,7 +364,9 @@ def list_all(max_age=STATUS_TTL, run=run_status):
     reg = load_registry()
     ks = known(reg)
     cur = reg['current'] if any(k[0] == reg['current'] for k in ks) else MAIN
-    return {'accounts': [model(aid, name, email, cur, status(aid, max_age, run)) for aid, name, email in ks],
+    st = styles(reg, [k[0] for k in ks])
+    return {'accounts': [model(aid, name, email, cur, status(aid, max_age, run), st[aid])
+                         for aid, name, email in ks],
             'current': cur}
 
 
@@ -382,7 +457,10 @@ def create(name, email=None):
         except OSError as e:
             _rmtree_account(aid)
             raise AccountError('internal', f'не удалось создать папку аккаунта: {e}')
-        reg['accounts'][aid] = {'name': nm, 'email': em, 'created': int(time.time() * 1000)}
+        # the color is fixed now: removing another account later does not repaint this one
+        color = styles(reg, [k[0] for k in ks] + [aid])[aid][0]
+        reg['accounts'][aid] = {'name': nm, 'email': em, 'created': int(time.time() * 1000), 'color': color,
+                                'mark': None}
         save_registry(reg)
     return aid
 
@@ -454,20 +532,28 @@ def set_current(aid):
     return aid
 
 
-def remember(aid, name=None):
-    """Register an adopted folder under a name (renaming an account)."""
+def edit(aid, name, color, mark=None):
+    """Name, badge color and mark of an account (an adopted folder gets a registry entry). mark None or '': the
+    name's first letter."""
     nm = clean_name(name)
     if not nm:
         raise AccountError('bad_request', f'имя аккаунта: от 1 до {NAME_MAX} символов')
+    if clean_color(color) is None:
+        raise AccountError('bad_request', 'неизвестный цвет аккаунта')
+    mk = None
+    if mark is not None and mark.strip():
+        mk = clean_mark(mark)
+        if mk is None:
+            raise AccountError('bad_request', f'метка: от 1 до {MARK_MAX} символов без пробелов')
     if not exists(aid):
         raise AccountError('not_found', 'аккаунт не найден', {'account': aid})
     with _lock:
         reg = load_registry()
         if aid == MAIN:
-            reg['mainName'] = nm
+            reg['mainName'], reg['mainColor'], reg['mainMark'] = nm, color, mk
         else:
             a = reg['accounts'].get(aid) or {'email': None, 'created': int(time.time() * 1000)}
-            a['name'] = nm
+            a.update(name=nm, color=color, mark=mk)
             reg['accounts'][aid] = a
         save_registry(reg)
 

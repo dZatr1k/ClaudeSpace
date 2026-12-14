@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+App:
+- The status bar shows the subscription limits as two small meters, «5 ч ▬▭▭ 10%» and «неделя ▬▭▭ 15%», instead of
+  plain text. A meter turns yellow from 75 % and red from 90 %; the tooltip still lists every limit.
+- With more than one Claude Code account, the current one now sits right after the VM's name in the status bar,
+  before the resources.
+- Every Claude Code account has a badge: one or two characters in a color of its own (the first letter of the name
+  and a free color by default). «Аккаунты» → ⋯ → «Изменить…» sets the name, the characters and the color. The badge
+  shows next to the current account in the status bar, in the account menu and the new-chat dialog, on every session
+  of the account in the sidebar, on its tab and in the bar under the terminal, so it is clear which account a chat
+  spends.
+
+Agent:
+- `account_edit {account, name, color, mark?}` replaces `account_rename`; `accounts` returns each account's `color`
+  and `mark`. A new account gets a color no other account has and keeps it.
+- A session's `account` now comes from the Claude process itself: the agent reads only `CLAUDE_CONFIG_DIR` from
+  `/proc/<pid>/environ`. A chat started by hand with `CLAUDE_CONFIG_DIR=~/.claude-accounts/<id> claude` shows its
+  account's badge, and that account cannot be removed while the chat runs.
+
 ## 0.7.14
 App:
 - Signing in to a Claude Code account can now happen in the VM's desktop (RDP): «Открыть на VM (RDP)» opens the

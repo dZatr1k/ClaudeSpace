@@ -140,10 +140,41 @@ class AccountsTest(unittest.TestCase):
         self.assertTrue(s['loggedIn'])
         self.assertEqual((s['email'], s['plan'], s['name']), ('b@example.com', 'pro', 'second'))
         self.assertEqual(s['loginExpiresAt'], 1799720519101)
-        accounts.remember('second', 'Второй')
-        accounts.remember('main', 'Личный')
-        names = {a['id']: a['name'] for a in accounts.list_all()['accounts']}
-        self.assertEqual((names['second'], names['main']), ('Второй', 'Личный'))
+        accounts.edit('second', 'Второй', 'pink', 'В2')
+        accounts.edit('main', 'Личный', 'gray')
+        by = {a['id']: a for a in accounts.list_all()['accounts']}
+        self.assertEqual((by['second']['name'], by['second']['color'], by['second']['mark']), ('Второй', 'pink', 'В2'))
+        self.assertEqual((by['main']['name'], by['main']['mark']), ('Личный', None))
+
+    def test_badge_colors_and_marks(self):
+        a = accounts.create('Work')
+        b = accounts.create('Home')
+        by = {x['id']: x for x in accounts.list_all()['accounts']}
+        # the main account is gray, every other one gets a color nobody has, kept in the registry
+        self.assertEqual([by[i]['color'] for i in ('main', a, b)], ['gray', 'violet', 'teal'])
+        self.assertEqual(accounts.load_registry()['accounts'][b]['color'], 'teal')
+        self.assertIsNone(by[a]['mark'])
+        accounts.remove(a)
+        self.assertEqual(accounts.one(b)['color'], 'teal')       # removing one does not repaint the others
+        c = accounts.create('Third')
+        self.assertEqual(accounts.one(c)['color'], 'violet')     # a freed color is reused
+        accounts.edit(b, 'Home', 'lime', ' 🏠 ')
+        self.assertEqual((accounts.one(b)['color'], accounts.one(b)['mark']), ('lime', '🏠'))
+        accounts.edit(b, 'Home', 'lime', '')
+        self.assertIsNone(accounts.one(b)['mark'])
+        for color, mark in (('red', None), (None, None), ('lime', 'abc'), ('lime', 'a b'), ('lime', 'a\x07')):
+            with self.assertRaises(accounts.AccountError, msg=(color, mark)) as e:
+                accounts.edit(b, 'Home', color, mark)
+            self.assertEqual(e.exception.code, 'bad_request')
+        # a hand-edited registry with a bad color or mark: dropped, the defaults take over
+        reg = accounts.load_registry()
+        with open(accounts.registry_path(), 'w') as f:
+            raw = {'current': 'main', 'mainColor': 'blink', 'mainMark': '\n',
+                   'accounts': {k: dict(v, color='#fff', mark='long') for k, v in reg['accounts'].items()}}
+            json.dump(raw, f)
+        by = {x['id']: x for x in accounts.list_all()['accounts']}
+        self.assertEqual((by['main']['color'], by['main']['mark']), ('gray', None))
+        self.assertEqual(sorted(by[i]['color'] for i in (b, c)), ['teal', 'violet'])
 
     def test_status_parse_keeps_only_known_fields(self):
         st = accounts.parse_status(json.dumps({'loggedIn': True, 'email': 'a@b.c', 'subscriptionType': 'max',
@@ -158,12 +189,14 @@ class AccountsTest(unittest.TestCase):
         os.makedirs(paths.P.state, exist_ok=True)
         with open(accounts.registry_path(), 'w') as f:
             f.write('[1, 2')
-        self.assertEqual(accounts.load_registry(), {'current': 'main', 'mainName': None, 'accounts': {}})
+        self.assertEqual(accounts.load_registry(), {'current': 'main', 'mainName': None, 'mainColor': None,
+                                                    'mainMark': None, 'accounts': {}})
         with open(accounts.registry_path(), 'w') as f:
             json.dump({'current': '../x', 'accounts': {'Bad Id': {'name': 'x'}, 'ok': {'name': 7}}}, f)
         reg = accounts.load_registry()
         self.assertEqual(reg['current'], 'main')
-        self.assertEqual(reg['accounts'], {'ok': {'name': 'ok', 'email': None, 'created': None}})
+        self.assertEqual(reg['accounts'], {'ok': {'name': 'ok', 'email': None, 'created': None, 'color': None,
+                                                  'mark': None}})
 
     def test_login_wrong_code_then_right_one(self):
         aid = accounts.create('Work', 'w@example.com')
@@ -362,6 +395,34 @@ class AccountsTest(unittest.TestCase):
         self.assertIn('unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT CLAUDE_CONFIG_DIR;', main)
         self.assertNotIn('export CLAUDE_CONFIG_DIR', main)
 
+    def test_account_of_a_config_dir(self):
+        aid = accounts.create('Work')
+        d = os.path.join(self.home, '.claude-accounts', aid)
+        link = os.path.join(self.home, 'work-link')
+        os.symlink(d, link)
+        for cfg, want in ((None, None), ('', 'main'), (os.path.join(self.home, '.claude'), 'main'),
+                          (d, aid), (d + '/', aid), (link, aid), ('.claude-accounts/' + aid, None),
+                          (os.path.join(self.home, 'elsewhere'), None),
+                          (os.path.join(self.home, '.claude-accounts'), None)):
+            self.assertEqual(accounts.of_config_dir(cfg), want, cfg)
+
+    def test_config_dir_of_a_process_reads_only_that_variable(self):
+        from cclib import sessions
+        env = dict(os.environ, CLAUDE_CONFIG_DIR='/x/acc', CS_SECRET_TOKEN='do-not-read')
+        p = subprocess.Popen(['sleep', '30'], env=env)
+        q = subprocess.Popen(['sleep', '30'], env={k: v for k, v in env.items() if k != 'CLAUDE_CONFIG_DIR'})
+        try:
+            self.assertEqual(sessions.config_dir(p.pid, 'start-p'), '/x/acc')
+            self.assertEqual(sessions.config_dir(q.pid, 'start-q'), '')
+            self.assertIsNone(sessions.config_dir(2 ** 22 + 7, 'gone'))
+            p.kill()
+            p.wait()
+            self.assertEqual(sessions.config_dir(p.pid, 'start-p'), '/x/acc')     # cached for that process
+        finally:
+            for x in (p, q):
+                x.kill()
+                x.wait()
+
     def test_snapshot_reads_the_account_mark(self):
         rows = [['%1', 'a', '0', '1', '1', '1', '100', '1', '/w', 'claude', 'work'],
                 ['%2', 'b', '0', '1', '1', '0', '100', '1', '/w', 'bash', ''],
@@ -445,8 +506,27 @@ class AgentAccountsTest(unittest.TestCase):
         self.assertNotIn('cfg=', b)
         act = {x['name']: x for x in self.ok('list_active')['sessions']}
         self.assertEqual((act['acc']['account'], act['accmain']['account']), ('second', None))
+
+        # a chat started by hand on the second account, in a session the app did not mark: its CLAUDE_CONFIG_DIR
+        # tells, and nothing else of its environment leaves the agent
+        fx.tmux('new-session', '-d', '-s', 'byhand', '-c', self.fh.alpha, '-e', f'CLAUDE_CONFIG_DIR={d}', '-e',
+                'CS_SECRET_TOKEN=do-not-read', 'sleep 600')
+        win, pane, pid = fx.tmux('list-panes', '-t', '=byhand', '-F',
+                                 '#{window_id} #{pane_id} #{pane_pid}').stdout.split()
+        self.fh.register(int(pid), fx.ID_CD, 'idle', f'byhand:{win}.{pane}')
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            raw = self.ok('list_active')
+            act = {x['name']: x for x in raw['sessions']}
+            if act.get('byhand', {}).get('claude'):
+                break
+            time.sleep(0.3)
+        self.assertEqual(act['byhand']['account'], 'second')
+        self.assertNotIn('do-not-read', json.dumps(raw))
         self.assertEqual(self.err('account_remove', {'account': 'second'})['code'], 'busy')
         self.ok('kill_session', {'session': 'acc'})
+        self.assertEqual(self.err('account_remove', {'account': 'second'})['code'], 'busy')     # byhand runs on it
+        self.ok('kill_session', {'session': 'byhand'})
         r = self.ok('account_remove', {'account': 'second'})
         self.assertEqual([a['id'] for a in r['accounts']], ['main'])
         self.assertEqual(r['current'], 'main')

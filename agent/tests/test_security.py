@@ -114,7 +114,7 @@ class DenyListTest(unittest.TestCase):
                      ('account_login_wait', {'account': 'sec', 'wait': 1}),
                      ('account_login_code', {'account': 'sec', 'code': 'bad-code#bad-state'}),
                      ('account_current', {'account': 'sec'}), ('limits', {'account': 'sec', 'maxAge': 0}),
-                     ('account_rename', {'account': 'sec', 'name': 'S'}), ('account_current', {'account': 'main'}),
+                     ('account_edit', {'account': 'sec', 'name': 'S', 'color': 'pink', 'mark': 'S'}), ('account_current', {'account': 'main'}),
                      ('account_remove', {'account': 'sec'})]
             for m, p in calls:
                 r = ag.call(m, p, timeout=60)

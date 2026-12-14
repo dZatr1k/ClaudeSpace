@@ -2,6 +2,8 @@
 import type { Tab, UiStatus } from '@shared/model';
 import { useConn } from '../stores/conn';
 import { useData } from '../stores/data';
+import { sessionAccount } from './accounts';
+import type { BadgeAccount } from './accounts';
 import { sessionStatus } from './status';
 
 export function tabStatus(
@@ -21,10 +23,13 @@ export function useTabInfo(tab: Tab): {
   chatTitle: string | null;
   path: string | null;
   status: UiStatus;
+  /** the Claude Code account of the tab's session, when there are several (BACKLOG 23) */
+  account: BadgeAccount | null;
 } {
   const sessions = useData((d) => d.sessions);
   const chats = useData((d) => d.chats);
   const online = useConn((c) => c.state.kind === 'online');
+  const accounts = useData((d) => d.accounts);
   const s = tab.session ? sessions.find((x) => x.name === tab.session) : undefined;
   const chat = s?.claude[0] ? chats[s.claude[0].chatId] : tab.chatId ? chats[tab.chatId] : undefined;
   const status = tabStatus(tab, new Map(s ? [[s.name, sessionStatus(s)]] : []), online);
@@ -33,5 +38,10 @@ export function useTabInfo(tab: Tab): {
     chatTitle: chat?.title ?? null,
     path: s?.path ?? tab.cwd ?? null,
     status,
+    // an ended tab's session is gone: a new session of the same name is not its account
+    account:
+      tab.kind === 'tmux' && !['ended', 'error', 'exited'].includes(tab.term)
+        ? sessionAccount(accounts, s)
+        : null,
   };
 }

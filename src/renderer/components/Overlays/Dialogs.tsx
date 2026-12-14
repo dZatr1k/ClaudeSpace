@@ -12,7 +12,8 @@ import { branchFromName } from '../../lib/branch';
 import { createTask } from '../../lib/worktrees';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
-import { AccountLoginDialog, AddAccountDialog } from './Accounts';
+import { AccountLoginDialog, AddAccountDialog, EditAccountDialog } from './Accounts';
+import { AccountBadge } from '../ui/AccountBadge';
 import { accountName, several } from '../../lib/accounts';
 import { currentAccount } from '../../stores/data';
 
@@ -129,9 +130,10 @@ function AccountChoice({ value, onChange }: { value: string; onChange: (id: stri
           tabIndex={value === a.id ? 0 : -1}
           disabled={!a.loggedIn}
           title={a.loggedIn ? (a.email ?? undefined) : t.accounts.notLoggedIn}
-          className={`h-7 rounded-[6px] border px-2.5 text-[12px] transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45 ${value === a.id ? 'border-accent bg-selected font-semibold text-fg' : 'border-control text-muted hover:bg-hover hover:text-fg'}`}
+          className={`flex h-7 items-center gap-1.5 rounded-[6px] border pl-1.5 pr-2.5 text-[12px] transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45 ${value === a.id ? 'border-accent bg-selected font-semibold text-fg' : 'border-control text-muted hover:bg-hover hover:text-fg'}`}
           onClick={() => onChange(a.id)}
         >
+          <AccountBadge a={a} />
           {accountName(list, a.id)}
         </button>
       ))}
@@ -519,6 +521,8 @@ export function Dialogs() {
       return <NewChat />;
     case 'addAccount':
       return <AddAccountDialog />;
+    case 'editAccount':
+      return <EditAccountDialog id={d.account} />;
     case 'accountLogin':
       return <AccountLoginDialog />;
     case 'createProject':

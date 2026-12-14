@@ -179,24 +179,9 @@ export function openAccountLogin(id: string): void {
   useUi.getState().set({ dialog: { kind: 'accountLogin' } });
 }
 
-export function renameAccount(a: Account): void {
-  useUi.getState().set({
-    dialog: {
-      kind: 'prompt',
-      title: t.accounts.renameTitle(a.name),
-      value: a.name,
-      placeholder: t.accounts.namePh,
-      confirm: t.accounts.rename2,
-      onSubmit: (v) => {
-        const name = v.trim();
-        if (!name || name === a.name || !requireOnline()) return;
-        agent('account_rename', { account: a.id, name: name.slice(0, 40) }).then(
-          (list) => useData.getState().setAccounts(list),
-          (e: unknown) => toast(errText(e), 'error'),
-        );
-      },
-    },
-  });
+export function editAccount(a: Account): void {
+  if (!requireOnline()) return;
+  useUi.getState().set({ dialog: { kind: 'editAccount', account: a.id } });
 }
 
 export function removeAccount(a: Account): void {

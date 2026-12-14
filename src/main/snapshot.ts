@@ -84,7 +84,7 @@ export class DataCache {
     if (
       method === 'accounts' ||
       method === 'account_current' ||
-      method === 'account_rename' ||
+      method === 'account_edit' ||
       method === 'account_remove'
     ) {
       this.accounts = result as AccountList;

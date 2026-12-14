@@ -14,7 +14,8 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import type { Chat, Session } from '@shared/model';
 import * as A from '../../actions';
 import { t } from '../../i18n/ru';
-import { accountName } from '../../lib/accounts';
+import { sessionAccount } from '../../lib/accounts';
+import { AccountBadge } from '../ui/AccountBadge';
 import { dayGroup, formatAgo, matches, shortPath } from '../../lib/format';
 import type { DayGroup } from '../../lib/format';
 import { claudeUi, isUnknownStatus, sessionStatus, sortSessions } from '../../lib/status';
@@ -201,10 +202,10 @@ function SessionRow({
     : s.command || '?';
   // a session started on a second Claude Code account says so (BACKLOG 23)
   const accounts = useData((d) => d.accounts);
-  const acc = s.account ? accountName(accounts, s.account) : null;
+  const acc = sessionAccount(accounts, s);
   const tip = [
     shortPath(s.path, useData.getState().hello?.home ?? null),
-    acc && t.accounts.sessionAccount(acc),
+    acc && t.accounts.sessionAccount(acc.name),
     t.sidebar.clients(s.attached),
     t.sidebar.activity(formatAgo(s.activity)),
   ]
@@ -226,7 +227,7 @@ function SessionRow({
       {s.windows > 1 && (
         <span className="tnum text-[11px] text-faint">{t.sidebar.windows(s.windows - 1)}</span>
       )}
-      {acc && <span className="max-w-[9ch] shrink-0 truncate text-[11px] text-faint">{acc}</span>}
+      {acc && <AccountBadge a={acc} label={t.accounts.sessionAccount(acc.name)} />}
       <span
         className={`shrink-0 text-[12px] group-hover:hidden ${st.ui === 'waiting' ? 'font-medium text-st-waiting' : st.ui === 'busy' ? 'text-st-busy' : 'text-muted'} ${s.claude.length ? '' : 'mono'}`}
       >

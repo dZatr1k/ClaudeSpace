@@ -1,5 +1,6 @@
 // Claude Code accounts (BACKLOG 23): what a row of the account list says about the login and the limits.
-import type { Account, AccountList, Limits } from '@shared/model';
+import type { Account, AccountColor, AccountList, Limits, Session } from '@shared/model';
+import { ACCOUNT_COLORS } from '@shared/protocol';
 import { t } from '../i18n/ru';
 import { formatLeftMs, statusLimits } from './limits';
 
@@ -64,4 +65,39 @@ export function several(list: AccountList | null): boolean {
 const EMAIL = /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[^\s@<>"]{1,63}$/;
 export function validEmail(s: string): boolean {
   return EMAIL.test(s.trim());
+}
+
+/** what a badge needs; an account removed while its sessions still run has only its id */
+export type BadgeAccount = Pick<Account, 'id' | 'name' | 'color' | 'mark'>;
+
+/** the name's first character, in capitals («Рабочий» → «Р») */
+export function defaultMark(name: string): string {
+  return (Array.from(name.trim())[0] ?? '?').toLocaleUpperCase('ru');
+}
+
+/** the badge's characters: the mark the user chose, else the name's first letter */
+export function accountMark(a: Pick<Account, 'name' | 'mark'>): string {
+  return a.mark?.trim() || defaultMark(a.name);
+}
+
+export function accountColor(a: Pick<Account, 'color'>): AccountColor {
+  return (ACCOUNT_COLORS as readonly string[]).includes(a.color) ? a.color : 'gray';
+}
+
+/** a mark the agent takes: empty (the first letter) or one or two characters without spaces */
+export function validMark(s: string): boolean {
+  const v = s.trim();
+  return v === '' || (Array.from(v).length <= 2 && !/[\s\p{C}]/u.test(v));
+}
+
+/** the account a session runs Claude Code on, shown only when there are several: the one the app started it with,
+ * else the main one when Claude runs in it; null for a plain shell (its account means nothing) */
+export function sessionAccount(
+  list: AccountList | null,
+  s: Pick<Session, 'account' | 'claude'> | null | undefined,
+): BadgeAccount | null {
+  if (!s || !list || !several(list)) return null;
+  const id = s.account ?? (s.claude.length ? 'main' : null);
+  if (!id) return null;
+  return list.accounts.find((a) => a.id === id) ?? { id, name: id, color: 'gray', mark: null };
 }

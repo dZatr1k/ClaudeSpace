@@ -38,6 +38,8 @@ export type Dialog =
   | { kind: 'info'; title: string; body?: string }
   | { kind: 'newChat' }
   | { kind: 'addAccount' }
+  /** name and badge of an account */
+  | { kind: 'editAccount'; account: string }
   /** the sign-in in progress lives in stores/login.ts */
   | { kind: 'accountLogin' }
   | { kind: 'createProject'; path?: string }

@@ -93,6 +93,10 @@ describe('limits: status bar', () => {
       now,
     );
     expect(s?.text).toBe('5 ч: 7% · неделя: 82%');
+    expect(s?.bars).toEqual([
+      { label: '5 ч', percent: 7, severity: 'normal' },
+      { label: 'неделя', percent: 82.4, severity: 'warning' },
+    ]);
     expect(s?.severity).toBe('warning');
     expect(s?.tip.split('\n')).toEqual([
       'Лимиты подписки Pro, обновлено в 20:39:',
@@ -108,6 +112,7 @@ describe('limits: status bar', () => {
   it('an old snapshot says why it is old', () => {
     const s = statusLimits(limits([item({})], { ok: false, error: 'expired' }), now);
     expect(s?.text).toBe('5 ч: 7%');
+    expect(s?.bars).toHaveLength(1);
     expect(s?.tip).toMatch(/Токен входа Claude Code истёк/);
   });
   it('exact reset of the 5-hour window, only while it is ahead', () => {
