@@ -915,6 +915,33 @@ test('accounts: add, sign in through the window, switch, new chat, remove', asyn
       .poll(() => tmux('capture-pane', '-p', '-t', `=${sname}:`), { timeout: 15_000 })
       .toContain(`cfg=${join(fh.home, '.claude-accounts', 'work')}`);
 
+    // the project panel: «Новый чат» starts on the current account unless another one is picked there (the layout
+    // of the test before may come back with «Чаты» open)
+    await win.getByRole('tab', { name: 'Проекты' }).click();
+    await win.getByTestId('project-Beta').click({ button: 'right' });
+    await expect(win.getByRole('menuitem', { name: 'Новый чат на «Рабочий»' })).toBeVisible();
+    await expect(win.getByRole('menuitem', { name: 'Новый чат на «Основной»' })).toBeVisible();
+    await win.keyboard.press('Escape');
+    await win.getByTestId('project-Beta').click();
+    const pick = win.getByRole('radiogroup', { name: 'Аккаунт' });
+    await expect(pick.getByRole('radio', { name: 'Рабочий' })).toHaveAttribute('aria-checked', 'true');
+    await pick.getByRole('radio', { name: 'Основной' }).click();
+    await expect(pick.getByRole('radio', { name: 'Основной' })).toHaveAttribute('aria-checked', 'true');
+    // the toasts of the switches above would cover the panel's buttons in the picture: they go by themselves
+    await expect(win.getByRole('status').filter({ hasText: 'Новые чаты запускаются' })).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await win.screenshot({ path: join(SHOTS, '40-project-account.png') });
+    const before = new Set(sessions().map((l) => l.split(' ')[0]));
+    await win.getByTestId('project-new-chat').click();
+    await expect.poll(() => sessions().filter((l) => !before.has(l.split(' ')[0])).length).toBe(1);
+    const fresh = sessions().find((l) => !before.has(l.split(' ')[0])) as string;
+    expect(fresh.split(' ')[1] ?? '').toBe(''); // the main account: no mark, no CLAUDE_CONFIG_DIR
+    await expect
+      .poll(() => tmux('capture-pane', '-p', '-t', `=${fresh.split(' ')[0]}:`), { timeout: 15_000 })
+      .toContain('fake claude');
+    expect(tmux('capture-pane', '-p', '-t', `=${fresh.split(' ')[0]}:`)).not.toContain('cfg=');
+
     // removal: refused while a chat runs on the account, done once it ends
     await win.getByTestId('status-usage').click();
     await win.getByRole('button', { name: 'Аккаунты', exact: true }).click();

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+App:
+- A new chat from a project can start on any Claude Code account, not only the current one. The project's panel
+  on the right has an «Аккаунт» row above «Новый чат» (the current account is picked until you choose another),
+  and the project's context menu lists «Новый чат на «…»» for every signed-in account.
+
 ## 0.7.15
 App:
 - The status bar shows the subscription limits as two small meters, «5 ч ▬▭▭ 10%» and «неделя ▬▭▭ 15%», instead of

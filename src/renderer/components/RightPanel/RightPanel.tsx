@@ -32,6 +32,7 @@ import {
 import { claudeUi, primaryClaude, sessionStatus, statusLine } from '../../lib/status';
 import { useConn } from '../../stores/conn';
 import { useData } from '../../stores/data';
+import { AccountChoice } from '../ui/AccountChoice';
 import { PortsPanel } from './PortsPanel';
 import { ErrorLine, Skeleton, useAgentLoad } from './common';
 import { FilesPanel } from './FilesPanel';
@@ -160,6 +161,13 @@ function ChatInfo({ chat }: { chat: Chat }) {
 function ProjectInfo({ project }: { project: Project }) {
   const home = useData((d) => d.hello?.home ?? null);
   const chats = useData((d) => d.chats);
+  const accounts = useData((d) => d.accounts);
+  // «Новый чат» starts on the current account until the user picks another one here, for this project (BACKLOG 23)
+  const [picked, setPicked] = useState<{ path: string; id: string } | null>(null);
+  const chosen =
+    picked?.path === project.path && accounts?.accounts.some((a) => a.id === picked.id && a.loggedIn)
+      ? picked.id
+      : null;
   const [st, retry] = useAgentLoad<{
     project: Project;
     git: GitDetails | null;
@@ -262,7 +270,16 @@ function ProjectInfo({ project }: { project: Project }) {
         )}
       </div>
       <div className="flex shrink-0 flex-wrap gap-2 border-t border-line px-4 py-3">
-        <Button variant="primary" onClick={() => void A.newChat(project.path)}>
+        <AccountChoice
+          value={chosen ?? accounts?.current ?? 'main'}
+          onChange={(id) => setPicked({ path: project.path, id })}
+          className="basis-full"
+        />
+        <Button
+          variant="primary"
+          data-testid="project-new-chat"
+          onClick={() => void A.newChat(project.path, chosen ?? undefined)}
+        >
           <Plus size={14} aria-hidden />
           {t.actions.newChat}
         </Button>

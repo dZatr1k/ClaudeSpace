@@ -690,6 +690,7 @@ export const ru = {
       `Текущий аккаунт Claude Code: ${name}. Новые чаты запускаются на нём. Нажмите, чтобы сменить.`,
     manage: 'Аккаунты…',
     chatAccount: 'Аккаунт',
+    newChatOn: (name: string) => `Новый чат на «${name}»`,
     sessionAccount: (name: string) => `Аккаунт Claude Code: ${name}`,
   },
   system: {

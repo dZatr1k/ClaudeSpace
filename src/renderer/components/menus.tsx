@@ -18,6 +18,17 @@ import * as A from '../actions';
 import { t } from '../i18n/ru';
 import { useUi } from '../stores/ui';
 import type { MenuEntry } from './ui/Menu';
+import { AccountBadge } from './ui/AccountBadge';
+import { several } from '../lib/accounts';
+import { useData } from '../stores/data';
+
+/** «Новый чат на …» per signed-in account, the current one first (BACKLOG 23); none with one account */
+function chatAccounts() {
+  const list = useData.getState().accounts;
+  if (!list || !several(list)) return [];
+  const ok = list.accounts.filter((a) => a.loggedIn || a.id === list.current);
+  return [...ok.filter((a) => a.id === list.current), ...ok.filter((a) => a.id !== list.current)];
+}
 
 const I = 14;
 
@@ -71,7 +82,13 @@ export function projectMenu(p: Project): MenuEntry[] {
           } as MenuEntry,
         ]
       : []),
-    { label: t.actions.newChat, icon: <Plus size={I} />, run: () => void A.newChat(p.path) },
+    ...(chatAccounts().length
+      ? chatAccounts().map((a): MenuEntry => ({
+          label: t.accounts.newChatOn(a.name),
+          icon: <AccountBadge a={a} />,
+          run: () => void A.newChat(p.path, a.id),
+        }))
+      : [{ label: t.actions.newChat, icon: <Plus size={I} />, run: () => void A.newChat(p.path) }]),
     { label: t.actions.shell, icon: <SquareTerminal size={I} />, run: () => A.openTemp('shell', p.path) },
     {
       label: t.actions.lazygit,
