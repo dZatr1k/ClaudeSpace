@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.16
 App:
 - A new chat from a project can start on any Claude Code account, not only the current one. The project's panel
   on the right has an «Аккаунт» row above «Новый чат» (the current account is picked until you choose another),
