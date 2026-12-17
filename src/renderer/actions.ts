@@ -1,5 +1,5 @@
 // User-level operations (parity with cc, DESIGN §2): used by the sidebar, palette, menus, hotkeys and dialogs.
-import type { Account, Chat, Project, Session, Tab, TabKind } from '@shared/model';
+import type { Account, Chat, Project, ProjectGroup, Session, Tab, TabKind } from '@shared/model';
 import { AgentCallError, agent, invoke } from './bridge';
 import { t } from './i18n/ru';
 import { basename, shortPath } from './lib/format';
@@ -368,6 +368,76 @@ export async function moveProject(
   } catch (e) {
     return { ok: false, error: e as Error };
   }
+}
+
+// ---------------------------------------------------------------- project groups (BACKLOG 21)
+async function groupCall(run: () => Promise<unknown>): Promise<boolean> {
+  if (!requireOnline()) return false;
+  try {
+    await run();
+    return true;
+  } catch (e) {
+    toast(errText(e), 'error');
+    return false;
+  }
+}
+
+/** «Новая группа…»; with a project path, the project goes into the new group at once */
+export function newGroup(path?: string): void {
+  useUi.getState().set({
+    dialog: {
+      kind: 'prompt',
+      title: t.groups.newTitle,
+      hint: t.groups.hint,
+      value: '',
+      placeholder: t.groups.namePh,
+      confirm: t.groups.create,
+      onSubmit: (v) => {
+        const name = v.trim();
+        if (name) void groupCall(() => agent('group_create', path ? { name, path } : { name }));
+      },
+    },
+  });
+}
+
+export function renameGroup(g: ProjectGroup): void {
+  useUi.getState().set({
+    dialog: {
+      kind: 'prompt',
+      title: t.groups.renameTitle,
+      value: g.name,
+      confirm: t.actions.save,
+      onSubmit: (v) => {
+        const name = v.trim();
+        if (name && name !== g.name) void groupCall(() => agent('group_edit', { id: g.id, name }));
+      },
+    },
+  });
+}
+
+export function deleteGroup(g: ProjectGroup): void {
+  useUi.getState().set({
+    dialog: {
+      kind: 'confirm',
+      title: t.groups.deleteTitle(g.name),
+      body: t.groups.deleteBody,
+      confirm: t.groups.deleteConfirm,
+      onConfirm: () => void groupCall(() => agent('group_delete', { id: g.id })),
+    },
+  });
+}
+
+export function setProjectGroup(path: string, group: string | null): void {
+  const p = useData.getState().projects.find((x) => x.path === path);
+  if ((p?.group ?? null) === group) return;
+  void groupCall(() => agent('project_group', { path, group }));
+}
+
+/** collapse / expand: shown at once, the agent keeps it for every app on the VM */
+export function toggleGroup(g: ProjectGroup): void {
+  const collapsed = !g.collapsed;
+  useData.setState((d) => ({ groups: d.groups.map((x) => (x.id === g.id ? { ...x, collapsed } : x)) }));
+  void groupCall(() => agent('group_edit', { id: g.id, collapsed }));
 }
 
 export function cloneRepo(url: string, dest: string): void {

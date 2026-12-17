@@ -6,6 +6,10 @@ App:
   context menu (and in the palette's project actions). The dialog shows the full path with the folder name selected;
   the button reads «Переименовать» when the parent folder stays and «Перенести» otherwise. While a tmux session or
   another process works inside the folder, the dialog lists them and the button stays off until they end.
+- Groups in the project list: «Новая группа…» under «＋» next to the filter, in the palette and in a project's menu.
+  A project goes into a group from its menu («В группу «…»», «Убрать из группы «…»») or by dragging its row onto
+  the group or onto «Без группы». Groups sit on top by name and collapse; a filter opens the ones with matches.
+  Groups only gather rows: no folder moves on disk. They are kept on the VM, so every app there shows the same.
 - A dialog opened from a menu now keeps the focus in its field: the menu no longer takes it back when it closes, and
   a dialog can name the field to focus instead of the × button.
 
@@ -15,6 +19,9 @@ Agent:
   transcript, trust and per-project settings in `.claude.json` of every account, `githubRepoPaths`, and git worktree
   links (`git worktree repair`). Only inside the home folder, never into an existing path, refused while anything
   runs there.
+- `group_create`, `group_edit`, `group_delete`, `project_group`: groups in the project list, kept in
+  `~/.local/state/claudespace/project-groups.json`. Every project in `projects_changed` has a `group`, and the event
+  carries the list of groups. A moved project keeps its group.
 - A home folder under `/tmp` (the tests' fake one) no longer hides chat folders from the project list.
 
 ## 0.7.16

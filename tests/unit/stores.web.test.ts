@@ -27,6 +27,7 @@ const base: DataState = {
   sessions: [],
   chats: {},
   projects: [],
+  groups: [],
   system: null,
   doctor: null,
   usage: null,

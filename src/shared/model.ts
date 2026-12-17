@@ -103,6 +103,15 @@ export interface Project {
   chatCount: number;
   liveSession: string | null;
   liveStatus: ClaudeStatus | null;
+  /** id of its group in the project list (BACKLOG 21); absent from agents before groups */
+  group?: string | null;
+}
+
+/** a group of projects in the list (BACKLOG 21): only a name, nothing moves on disk */
+export interface ProjectGroup {
+  id: string;
+  name: string;
+  collapsed: boolean;
 }
 
 export interface Usage {
@@ -331,6 +340,8 @@ export interface Snapshot {
   sessions: Session[];
   chats: Chat[];
   projects: Project[];
+  /** absent in snapshots written before groups (BACKLOG 21) */
+  groups?: ProjectGroup[];
   system: SystemStats | null;
   doctor: DoctorWarning | null;
   usage: Usage | null;

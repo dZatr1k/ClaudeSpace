@@ -96,6 +96,16 @@ VM: python3 -I ~/.local/lib/claudespace/csagent.py serve --protocol 1  (agent/cs
   «Создать проект» (`~/.local/state/claudespace/created-projects.json`; удалённые папки выпадают из списка и из файла
   при следующем создании). `cc` знает только первые три источника, поэтому такие папки он не показывает, пока в них
   нет чата. `~` в путях раскрывается от домашней папки агента (`expand_home`), а не от `$HOME` процесса.
+- **Группы проектов** (BACKLOG 21, `cclib/groups.py`, `lib/projectGroups.ts`, `ProjectList` в `Sidebar.tsx`):
+  агент хранит `{groups: [{id, name, collapsed}], projects: {путь: id}}` в
+  `~/.local/state/claudespace/project-groups.json`, поэтому группы общие для всех приложений на VM, а телефон сможет
+  их показать (пока не показывает). У каждого проекта в `projects_changed` поле `group`, в самом событии список
+  групп; методы `group_*` и `project_group` отвечают новым списком и сразу шлют `projects_changed`. Свёрнутость
+  окно меняет сразу у себя и потом у агента. Папки, которых нет, выпадают из файла при следующей записи, пустые
+  группы остаются. При переносе проекта (`project_move`) его группа переезжает с ним. Раскладку списка (группы по
+  названию, фильтр) считает чистая `groupProjects`. Перетаскивание: HTML5 drag and drop, тип
+  `application/x-claudespace-project`; с клавиатуры то же делает меню проекта. Тесты: `agent/tests/test_groups.py`,
+  `tests/unit/projectGroups.web.test.ts`, e2e «projects: groups».
 - **Перенос проекта** (BACKLOG 22, `cclib/projectmove.py`, метод `project_move`, окно `MoveProject` в
   `Overlays/Dialogs.tsx`). Claude Code хранит чаты и память проекта в `~/.claude/projects/<encode_dir(путь)>/`, в
   каждой строке транскрипта есть `cwd`, а `.claude.json` каждого аккаунта держит доверие, MCP-серверы и разрешения
@@ -229,6 +239,10 @@ Markdown с таблицами GFM и шапкой YAML (0.7.6, `components/ui/M
   VM (0.7.14): на VM пользователя проверено без открытия окон, что агент находит дисплей `:10` сеанса xrdp, шину
   `/run/user/<uid>/bus` и Firefox (`firefox --private-window`), а Firefox слушает эту шину; что приватное окно
   действительно открывается в сеансе RDP и вход завершается после Authorize, не проверено.
+- **Группы проектов** (BACKLOG 21, 2026-12-17): проверены тестами агента, vitest и e2e на VM в обеих темах. Кнопка
+  ⋯ у группы, как и у строк, видна при наведении или фокусе; под Xvfb Electron не сообщает о мыши
+  (`@media (hover: hover)` у Tailwind 4 не срабатывает), поэтому e2e доходит до неё фокусом. Перетаскивание мышью
+  на ПК и вид групп на экране пользователя не проверены; при большом числе групп меню проекта становится длинным.
 - **Перенос проекта** (BACKLOG 22, 2026-12-17): проверен тестами агента (временный HOME, поддельные чаты,
   настоящий git с двумя worktree, процесс `sleep` в папке) и e2e на VM. Не проверено с настоящим Claude Code: что
   `claude --resume` в новой папке видит перенесённые чаты и продолжает их, что Claude Code не перепишет `.claude.json`

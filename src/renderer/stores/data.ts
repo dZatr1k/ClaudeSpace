@@ -7,6 +7,7 @@ import type {
   Hello,
   Limits,
   Project,
+  ProjectGroup,
   Session,
   Snapshot,
   SystemStats,
@@ -18,6 +19,8 @@ export interface DataState {
   sessions: Session[];
   chats: Record<string, Chat>;
   projects: Project[];
+  /** groups of the project list (BACKLOG 21) */
+  groups: ProjectGroup[];
   system: SystemStats | null;
   doctor: DoctorWarning | null;
   usage: Usage | null;
@@ -65,8 +68,10 @@ export function applyEvent(st: DataState, event: string, data: unknown): Partial
       for (const id of d.remove ?? []) delete chats[id];
       return { chats };
     }
-    case 'projects_changed':
-      return { projects: (data as { full: Project[] }).full };
+    case 'projects_changed': {
+      const d = data as { full: Project[]; groups?: ProjectGroup[] };
+      return { projects: d.full, groups: d.groups ?? [] };
+    }
     case 'system':
       return { system: data as SystemStats };
     case 'doctor_warning':
@@ -82,6 +87,7 @@ export const useData = create<DataStore>((set) => ({
   sessions: [],
   chats: {},
   projects: [],
+  groups: [],
   system: null,
   doctor: null,
   usage: null,
@@ -99,6 +105,7 @@ export const useData = create<DataStore>((set) => ({
       sessions: s.sessions ?? [],
       chats: Object.fromEntries((s.chats ?? []).map((c) => [c.id, c])),
       projects: s.projects ?? [],
+      groups: s.groups ?? [],
       system: s.system,
       doctor: s.doctor,
       usage: s.usage,

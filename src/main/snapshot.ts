@@ -6,6 +6,7 @@ import type {
   Hello,
   Limits,
   Project,
+  ProjectGroup,
   Session,
   Snapshot,
   SystemStats,
@@ -16,6 +17,7 @@ export class DataCache {
   sessions: Session[] = [];
   chats = new Map<string, Chat>();
   projects: Project[] = [];
+  groups: ProjectGroup[] = [];
   system: SystemStats | null = null;
   doctor: DoctorWarning | null = null;
   usage: Usage | null = null;
@@ -30,6 +32,7 @@ export class DataCache {
     this.sessions = s.sessions ?? [];
     this.chats = new Map((s.chats ?? []).map((c) => [c.id, c]));
     this.projects = s.projects ?? [];
+    this.groups = s.groups ?? [];
     this.system = s.system ?? null;
     this.doctor = s.doctor ?? null;
     this.usage = s.usage ?? null;
@@ -55,9 +58,12 @@ export class DataCache {
         for (const id of d.remove ?? []) this.chats.delete(id);
         return true;
       }
-      case 'projects_changed':
-        this.projects = (data as { full: Project[] }).full;
+      case 'projects_changed': {
+        const d = data as { full: Project[]; groups?: ProjectGroup[] };
+        this.projects = d.full;
+        this.groups = d.groups ?? [];
         return true;
+      }
       case 'system':
         this.system = data as SystemStats;
         return true;
@@ -101,6 +107,7 @@ export class DataCache {
       sessions: this.sessions,
       chats: [...this.chats.values()],
       projects: this.projects,
+      groups: this.groups,
       system: this.system,
       doctor: this.doctor,
       usage: this.usage,

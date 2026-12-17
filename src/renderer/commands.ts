@@ -320,6 +320,12 @@ export function getCommands(): Command[] {
       run: () => ui().set({ dialog: { kind: 'createProject' } }),
     },
     {
+      id: 'project.group',
+      title: t.groups.newGroup,
+      needsVm: true,
+      run: () => A.newGroup(),
+    },
+    {
       id: 'project.clone',
       title: t.actions.clone,
       needsVm: true,

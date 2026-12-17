@@ -10,8 +10,8 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
-import type { Chat, Session } from '@shared/model';
+import type { DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import type { Chat, Project, ProjectGroup, Session } from '@shared/model';
 import * as A from '../../actions';
 import { t } from '../../i18n/ru';
 import { sessionAccount } from '../../lib/accounts';
@@ -23,7 +23,8 @@ import { useConn } from '../../stores/conn';
 import { useData } from '../../stores/data';
 import { useTabs } from '../../stores/tabs';
 import { useUi } from '../../stores/ui';
-import { chatMenu, projectMenu, sessionMenu } from '../menus';
+import { chatMenu, groupMenu, projectMenu, sessionMenu } from '../menus';
+import { groupProjects } from '../../lib/projectGroups';
 import { Button } from '../ui/Button';
 import { ContextMenu, DropdownMenu } from '../ui/Menu';
 import { StatusIcon } from '../ui/StatusIcon';
@@ -40,6 +41,7 @@ function Row({
   children,
   title,
   testid,
+  dragPath,
 }: {
   selected: boolean;
   /** ◆ «you are here» (DESIGN §5.7): filled = the session of the current tab, outline = open in another tab */
@@ -51,6 +53,8 @@ function Row({
   children: ReactNode;
   title?: string;
   testid?: string;
+  /** a project row: dragged onto a group to put the project there (BACKLOG 21) */
+  dragPath?: string;
 }) {
   const onKey = (e: ReactKeyboardEvent) => {
     if (e.key === 'Enter') {
@@ -74,6 +78,15 @@ function Row({
         onFocus={onSelect}
         onDoubleClick={onOpen}
         onKeyDown={onKey}
+        draggable={dragPath ? true : undefined}
+        onDragStart={
+          dragPath
+            ? (e) => {
+                e.dataTransfer.setData(DRAG_PROJECT, dragPath);
+                e.dataTransfer.effectAllowed = 'move';
+              }
+            : undefined
+        }
         className={`group relative flex items-center gap-2 rounded-[4px] px-2 ${selected ? 'bg-selected text-fg' : 'hover:bg-hover has-[[data-state=open]]:bg-hover'}`}
         style={{ height }}
       >
@@ -238,13 +251,38 @@ function SessionRow({
 }
 
 // ---------------------------------------------------------------- Проекты
+const DRAG_PROJECT = 'application/x-claudespace-project';
+
+/** a place a project row can be dropped on: a group, or «Без группы» */
+function useProjectDrop(onDrop: (path: string) => void) {
+  const [over, setOver] = useState(false);
+  const props = {
+    onDragOver: (e: ReactDragEvent) => {
+      if (!e.dataTransfer.types.includes(DRAG_PROJECT)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setOver(true);
+    },
+    onDragLeave: (e: ReactDragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+    },
+    onDrop: (e: ReactDragEvent) => {
+      setOver(false);
+      const path = e.dataTransfer.getData(DRAG_PROJECT);
+      if (!path) return;
+      e.preventDefault();
+      onDrop(path);
+    },
+  };
+  return { over, props };
+}
+
+const DROP_OVER = 'bg-hover shadow-[inset_0_0_0_1px_var(--accent)]';
+
 function ProjectList({ filter }: { filter: string }) {
   const projects = useData((d) => d.projects);
+  const groups = useData((d) => d.groups);
   const chats = useData((d) => d.chats);
-  const home = useData((d) => d.hello?.home ?? null);
-  const selection = useUi((u) => u.selection);
-  const expanded = useUi((u) => u.expanded);
-  const H = useRowHeights();
   const byProject = useMemo(() => {
     const m = new Map<string, Chat[]>();
     for (const c of Object.values(chats)) {
@@ -256,83 +294,173 @@ function ProjectList({ filter }: { filter: string }) {
     for (const l of m.values()) l.sort((a, b) => b.lastAt - a.lastAt);
     return m;
   }, [chats]);
-  const list = projects.filter((p) => matches(filter, p.name, p.path, p.git?.branch));
-  if (!list.length) return <Empty text={filter ? t.sidebar.notFound(filter) : t.sidebar.noProjects} />;
+  const { sections, rest } = useMemo(
+    () => groupProjects(projects, groups, filter),
+    [projects, groups, filter],
+  );
+  if (!sections.length && !rest.length)
+    return <Empty text={filter ? t.sidebar.notFound(filter) : t.sidebar.noProjects} />;
+  const item = (p: Project) => <ProjectItem key={p.path} p={p} chats={byProject.get(p.path) ?? []} />;
   return (
     <div className="px-1.5 py-1" data-list="projects">
-      {list.map((p) => {
-        const open = !!expanded[p.path];
-        const pc = byProject.get(p.path) ?? [];
-        return (
-          <div key={p.path}>
-            <Row
-              testid={`project-${p.name}`}
-              selected={selection?.kind === 'project' && selection.path === p.path}
-              height={H.row}
-              title={shortPath(p.path, home)}
-              onSelect={() => sel().setSelection({ kind: 'project', path: p.path })}
-              onOpen={() => A.projectMain(p)}
-              menu={() => projectMenu(p)}
-            >
-              <button
-                aria-label={open ? t.sidebar.collapse : t.sidebar.expand}
-                aria-expanded={open}
-                className="-ml-1 rounded-[4px] p-0.5 text-muted hover:bg-selected hover:text-fg"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  sel().set({ expanded: { ...expanded, [p.path]: !open } });
-                }}
-              >
-                {open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
-              </button>
-              {p.liveSession ? (
-                <StatusIcon status={claudeUi(p.liveStatus)} size={12} />
-              ) : (
-                <span className="w-3" />
-              )}
-              <span className="min-w-0 truncate">{p.name}</span>
-              {p.git && (
-                <span className="mono min-w-0 shrink truncate text-[11px] text-git">{p.git.branch}</span>
-              )}
-              {p.git?.dirty && (
-                <span className="text-dirty" title={t.sidebar.dirty} aria-label={t.sidebar.dirty}>
-                  ✱
-                </span>
-              )}
-              <span className="flex-1" />
-              <span className="tnum shrink-0 text-[12px] text-muted group-hover:hidden">
-                {formatAgo(p.lastAt)}
-              </span>
-            </Row>
-            {open && (
-              <div className="pl-6">
-                {pc.slice(0, 10).map((c) => (
-                  <NestedChat
-                    key={c.id}
-                    c={c}
-                    height={H.nested}
-                    selected={selection?.kind === 'chat' && selection.id === c.id}
-                  />
-                ))}
-                {pc.length === 0 && (
-                  <div className="px-2 py-0.5 text-[12px] text-faint">{t.sidebar.noProjectChats}</div>
-                )}
-                {pc.length > 10 && (
-                  <button
-                    className="h-6 rounded-[4px] px-2 text-[12px] text-muted hover:bg-hover hover:text-fg"
-                    onClick={() => {
-                      sel().setLayout({ sidebarTab: 'chats' });
-                      sel().set({ projectFilter: p.path });
-                    }}
-                  >
-                    {t.sidebar.allProjectChats(pc.length)}
-                  </button>
-                )}
-              </div>
+      {sections.map((s) => (
+        <GroupBlock key={s.group.id} group={s.group} count={s.projects.length} open={s.open}>
+          {s.projects.length ? (
+            s.projects.map(item)
+          ) : (
+            <div className="px-2 py-1 text-[12px] leading-snug text-faint">{t.groups.empty}</div>
+          )}
+        </GroupBlock>
+      ))}
+      {sections.length > 0 && (rest.length > 0 || !filter) ? (
+        <RestBlock>{rest.map(item)}</RestBlock>
+      ) : (
+        rest.map(item)
+      )}
+    </div>
+  );
+}
+
+function GroupBlock({
+  group,
+  count,
+  open,
+  children,
+}: {
+  group: ProjectGroup;
+  count: number;
+  open: boolean;
+  children: ReactNode;
+}) {
+  const drop = useProjectDrop((path) => A.setProjectGroup(path, group.id));
+  const H = useRowHeights();
+  return (
+    <div
+      {...drop.props}
+      className={`rounded-[4px] ${drop.over ? DROP_OVER : ''}`}
+      data-testid={`group-${group.name}`}
+    >
+      <ContextMenu items={() => groupMenu(group)}>
+        <div
+          className="group flex items-center gap-1 rounded-[4px] pr-2 hover:bg-hover"
+          style={{ height: H.row }}
+        >
+          <button
+            className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[4px] pl-1.5 text-left"
+            aria-expanded={open}
+            onClick={() => A.toggleGroup(group)}
+          >
+            {open ? (
+              <ChevronDown size={12} className="shrink-0 text-muted" aria-hidden />
+            ) : (
+              <ChevronRight size={12} className="shrink-0 text-muted" aria-hidden />
             )}
-          </div>
-        );
-      })}
+            <span className="min-w-0 truncate font-medium">{group.name}</span>
+            <span className="tnum shrink-0 text-[12px] text-muted" aria-label={t.groups.count(count)}>
+              {count}
+            </span>
+          </button>
+          <DropdownMenu
+            items={groupMenu(group)}
+            align="end"
+            trigger={
+              <button
+                aria-label={t.groups.actions(group.name)}
+                title={t.groups.actions(group.name)}
+                className="hidden shrink-0 rounded-[4px] p-0.5 text-muted hover:bg-selected hover:text-fg group-hover:block group-focus-within:block data-[state=open]:block data-[state=open]:bg-selected"
+              >
+                <MoreHorizontal size={14} aria-hidden />
+              </button>
+            }
+          />
+        </div>
+      </ContextMenu>
+      {open && <div className="pl-3">{children}</div>}
+    </div>
+  );
+}
+
+/** projects without a group, under a label that is also where a project is dropped to leave its group */
+function RestBlock({ children }: { children: ReactNode }) {
+  const drop = useProjectDrop((path) => A.setProjectGroup(path, null));
+  return (
+    <div
+      {...drop.props}
+      className={`mt-1 rounded-[4px] ${drop.over ? DROP_OVER : ''}`}
+      data-testid="group-rest"
+    >
+      <div className="px-2 pb-0.5 pt-1.5 text-[12px] text-faint">{t.groups.rest}</div>
+      {children}
+    </div>
+  );
+}
+
+function ProjectItem({ p, chats: pc }: { p: Project; chats: Chat[] }) {
+  const home = useData((d) => d.hello?.home ?? null);
+  const selected = useUi((u) => u.selection?.kind === 'project' && u.selection.path === p.path);
+  const selection = useUi((u) => u.selection);
+  const open = useUi((u) => !!u.expanded[p.path]);
+  const H = useRowHeights();
+  return (
+    <div>
+      <Row
+        testid={`project-${p.name}`}
+        selected={selected}
+        height={H.row}
+        title={shortPath(p.path, home)}
+        onSelect={() => sel().setSelection({ kind: 'project', path: p.path })}
+        onOpen={() => A.projectMain(p)}
+        menu={() => projectMenu(p)}
+        dragPath={p.path}
+      >
+        <button
+          aria-label={open ? t.sidebar.collapse : t.sidebar.expand}
+          aria-expanded={open}
+          className="-ml-1 rounded-[4px] p-0.5 text-muted hover:bg-selected hover:text-fg"
+          onClick={(e) => {
+            e.stopPropagation();
+            sel().set({ expanded: { ...sel().expanded, [p.path]: !open } });
+          }}
+        >
+          {open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
+        </button>
+        {p.liveSession ? <StatusIcon status={claudeUi(p.liveStatus)} size={12} /> : <span className="w-3" />}
+        <span className="min-w-0 truncate">{p.name}</span>
+        {p.git && <span className="mono min-w-0 shrink truncate text-[11px] text-git">{p.git.branch}</span>}
+        {p.git?.dirty && (
+          <span className="text-dirty" title={t.sidebar.dirty} aria-label={t.sidebar.dirty}>
+            ✱
+          </span>
+        )}
+        <span className="flex-1" />
+        <span className="tnum shrink-0 text-[12px] text-muted group-hover:hidden">{formatAgo(p.lastAt)}</span>
+      </Row>
+      {open && (
+        <div className="pl-6">
+          {pc.slice(0, 10).map((c) => (
+            <NestedChat
+              key={c.id}
+              c={c}
+              height={H.nested}
+              selected={selection?.kind === 'chat' && selection.id === c.id}
+            />
+          ))}
+          {pc.length === 0 && (
+            <div className="px-2 py-0.5 text-[12px] text-faint">{t.sidebar.noProjectChats}</div>
+          )}
+          {pc.length > 10 && (
+            <button
+              className="h-6 rounded-[4px] px-2 text-[12px] text-muted hover:bg-hover hover:text-fg"
+              onClick={() => {
+                sel().setLayout({ sidebarTab: 'chats' });
+                sel().set({ projectFilter: p.path });
+              }}
+            >
+              {t.sidebar.allProjectChats(pc.length)}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -612,6 +740,7 @@ export function Sidebar() {
             items={[
               { label: t.actions.createProject, run: () => sel().set({ dialog: { kind: 'createProject' } }) },
               { label: t.actions.clone, run: () => sel().set({ dialog: { kind: 'clone' } }) },
+              { label: t.groups.newGroup, run: () => A.newGroup() },
             ]}
           />
         </div>

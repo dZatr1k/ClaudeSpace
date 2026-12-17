@@ -163,9 +163,10 @@ def entries(d, limit=60):
     return names[:limit]
 
 
-def build(chats_raw, live_by_project, git=True):
+def build(chats_raw, live_by_project, git=True, group_of=None):
     """Project models (see model.ts). chats_raw: non-archived raw chats.
-    live_by_project: {dir: (session, status)} for running Claude / tmux sessions."""
+    live_by_project: {dir: (session, status)} for running Claude / tmux sessions.
+    group_of: {dir: group id} (groups.load()['projects'], BACKLOG 21)."""
     from .chats import visible
     dirs, _ = project_dirs(chats_raw)
     nchats = {}
@@ -179,6 +180,7 @@ def build(chats_raw, live_by_project, git=True):
             'git': git_info_cached(d, live=bool(live)) if git else None, 'lastAt': int(ts * 1000),
             'chatCount': nchats.get(d, 0),
             'liveSession': live[0] if live else None, 'liveStatus': live[1] if live else None,
+            'group': (group_of or {}).get(d),
         })
     return out
 

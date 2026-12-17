@@ -56,6 +56,8 @@ tasks.test {
     useJUnitPlatform()
     systemProperty("cs.root", repoRoot.path)
     systemProperty("cs.bundle", layout.buildDirectory.dir("agent-bundle").get().asFile.path)
+    // a path in a system property is no input: without this a changed agent left the tests "up to date"
+    inputs.files(agentBundle).withPropertyName("agentBundle")
     testLogging {
         events("failed", "skipped")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

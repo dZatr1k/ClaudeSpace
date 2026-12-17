@@ -1019,3 +1019,63 @@ test('projects: rename and move a project folder with its chats (BACKLOG 22)', a
     await app.close();
   }
 });
+
+test('projects: groups in the list, by menu and by dragging (BACKLOG 21)', async () => {
+  killTmux();
+  const { app, win, errors } = await launch();
+  const stateFile = join(fh.home, '.local', 'state', 'claudespace', 'project-groups.json');
+  try {
+    await expect(win.getByTestId('status-usage')).toBeVisible({ timeout: 30_000 });
+    await win.getByRole('tab', { name: 'Проекты' }).click();
+    await expect(win.getByTestId('group-rest')).toHaveCount(0); // no groups: the plain list
+    await win.getByRole('button', { name: 'Создать проект, клонировать или добавить группу' }).click();
+    await win.getByRole('menuitem', { name: 'Новая группа…' }).click();
+    const dlg = win.getByRole('dialog');
+    await expect(dlg).toContainText('Папки на диске остаются на месте');
+    await dlg.getByRole('textbox').fill('Игры');
+    await dlg.getByRole('button', { name: 'Создать группу' }).click();
+    const group = win.getByTestId('group-Игры');
+    await expect(group).toContainText('Пусто. Перетащите сюда проект');
+    await expect(win.getByTestId('group-rest')).toContainText('Без группы');
+    // by the menu
+    await win.getByTestId('project-Alpha').click({ button: 'right' });
+    await win.getByRole('menuitem', { name: 'В группу «Игры»' }).click();
+    await expect(group.getByTestId('project-Alpha')).toBeVisible();
+    // by dragging
+    await win.getByTestId('project-home').dragTo(group);
+    await expect(group.getByTestId('project-home')).toBeVisible();
+    await expect(group.getByRole('button', { name: /Игры/ })).toContainText('2');
+    await win.getByTestId('project-Alpha').click();
+    await win.screenshot({ path: join(SHOTS, '43-project-groups.png') });
+    await setTheme(win, 'light');
+    await win.screenshot({ path: join(SHOTS, '44-project-groups-light.png') });
+    await setTheme(win, 'dark');
+    // collapsed: kept by the agent on the VM
+    await group.getByRole('button', { name: /Игры/ }).click();
+    await expect(group.getByTestId('project-Alpha')).toHaveCount(0);
+    await expect
+      .poll(() => JSON.parse(readFileSync(stateFile, 'utf8')).groups[0].collapsed as boolean)
+      .toBe(true);
+    // a filter shows the matches inside a collapsed group
+    await win.getByRole('textbox', { name: 'Фильтр' }).fill('Alpha');
+    await expect(group.getByTestId('project-Alpha')).toBeVisible();
+    await expect(group.getByTestId('project-home')).toHaveCount(0);
+    await win.getByRole('textbox', { name: 'Фильтр' }).fill('');
+    await group.getByRole('button', { name: /Игры/ }).click();
+    // out of the group by dragging onto «Без группы»
+    await group.getByTestId('project-home').dragTo(win.getByTestId('group-rest'));
+    await expect(win.getByTestId('group-rest').getByTestId('project-home')).toBeVisible();
+    // delete: the projects stay in the list
+    // the ⋯ shows on hover or keyboard focus, like on rows (under Xvfb Electron has no hover: by keyboard)
+    await group.getByRole('button', { name: /^Игры/ }).focus();
+    await group.getByRole('button', { name: 'Действия с группой «Игры»' }).click();
+    await win.getByRole('menuitem', { name: 'Удалить группу…' }).click();
+    await win.getByRole('dialog').getByRole('button', { name: 'Удалить группу' }).click();
+    await expect(group).toHaveCount(0);
+    await expect(win.getByTestId('project-Alpha')).toBeVisible();
+    await expect(win.getByTestId('group-rest')).toHaveCount(0);
+    expect(errors.filter((e) => !/Autofill|DevTools/.test(e))).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});

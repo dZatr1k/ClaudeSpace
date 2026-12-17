@@ -12,6 +12,7 @@ import type {
   Hello,
   Limits,
   Project,
+  ProjectGroup,
   Session,
   SessionDetails,
   SystemStats,
@@ -49,6 +50,7 @@ const empty = z.object({}).strict();
 /** a Claude Code account: "main" or a folder name in ~/.claude-accounts (BACKLOG 23) */
 export const ACCOUNT_RE = /^(main|[a-z0-9][a-z0-9-]{0,23})$/;
 const account = z.string().regex(ACCOUNT_RE);
+const groupId = z.string().regex(/^g[0-9a-f]{8}$/);
 /** what the sign-in page shows: code#state (the agent checks it again) */
 export const LOGIN_CODE_RE = /^[A-Za-z0-9._~-]{8,1024}(#[A-Za-z0-9._~-]{8,1024})?$/;
 
@@ -83,6 +85,13 @@ export const methodSchemas = {
   // rename / move a project folder with its chats (BACKLOG 22)
   project_busy: z.object({ path }).strict(),
   project_move: z.object({ from: path, to: path }).strict(),
+  // groups in the project list (BACKLOG 21)
+  group_create: z.object({ name: z.string().min(1).max(200), path: path.optional() }).strict(),
+  group_edit: z
+    .object({ id: groupId, name: z.string().min(1).max(200).optional(), collapsed: z.boolean().optional() })
+    .strict(),
+  group_delete: z.object({ id: groupId }).strict(),
+  project_group: z.object({ path, group: groupId.nullable() }).strict(),
   usage: z.object({ maxAge: z.number().int().min(0).max(86400).optional() }).strict(),
   limits: z
     .object({ maxAge: z.number().int().min(0).max(86400).optional(), account: account.optional() })
@@ -224,7 +233,7 @@ export interface MethodResults {
   ping: { now: number };
   list_active: { sessions: Session[] };
   list_chats: { chats: Chat[] };
-  list_projects: { projects: Project[] };
+  list_projects: { projects: Project[]; groups?: ProjectGroup[] };
   list_dirs: { dirs: string[] };
   chat_preview: { chat: Chat; tail: ChatMessage[] };
   project_preview: { project: Project; git: GitDetails | null; hasClaudeMd: boolean; entries: string[] };
@@ -241,6 +250,11 @@ export interface MethodResults {
   project_busy: { busy: BusyItem[] };
   /** chats: transcripts moved; warnings: steps after the rename that failed (the folder is already moved) */
   project_move: { project: Project; from: string; chats: number; warnings: string[] };
+  /** every group method answers with the new list; projects_changed with the projects' group follows at once */
+  group_create: { groups: ProjectGroup[]; id: string };
+  group_edit: { groups: ProjectGroup[] };
+  group_delete: { groups: ProjectGroup[] };
+  project_group: { groups: ProjectGroup[] };
   usage: Usage;
   limits: Limits;
   accounts: AccountList;
@@ -562,7 +576,7 @@ export interface AgentEvents {
   active_changed: { sessions: Session[] };
   session_status: { session: string | null; chatId: string; status: string; prev: string | null; at: number };
   chats_changed: { full?: Chat[]; upsert?: Chat[]; remove?: string[] };
-  projects_changed: { full: Project[] };
+  projects_changed: { full: Project[]; groups?: ProjectGroup[] };
   system: SystemStats;
   doctor_warning: DoctorWarning;
   /** from the user's Claude Code hook (Stop / Notification): a turn finished or Claude needs input */

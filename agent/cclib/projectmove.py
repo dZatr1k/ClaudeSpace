@@ -16,7 +16,7 @@ import os
 import re
 import subprocess
 
-from . import accounts, chats, paths, projects, tmux
+from . import accounts, chats, groups, paths, projects, tmux
 from .paths import safe_open
 
 
@@ -385,6 +385,10 @@ def move(src, dst, busy_fn=busy):
         update_created(rs, rd)
     except OSError:
         pass
+    try:
+        groups.follow_move(rs, rd)
+    except OSError:
+        warnings.append('группа проекта не перенесена')
     if not under(rd, paths.P.projects_root):
         projects.remember_created(rd)     # outside ~/projects a folder without chats would drop out of the list
     w = repair_worktrees(kind, linked, rs, rd)

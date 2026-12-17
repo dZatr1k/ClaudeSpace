@@ -5,16 +5,18 @@ import {
   Code,
   Copy,
   Folder,
-  FolderInput,
+  FolderPen,
   GitBranch,
+  Group,
   MessageSquare,
   Pencil,
   Plus,
   SquareTerminal,
   Trash2,
+  Ungroup,
   X,
 } from 'lucide-react';
-import type { Chat, Project, Session, Tab } from '@shared/model';
+import type { Chat, Project, ProjectGroup, Session, Tab } from '@shared/model';
 import * as A from '../actions';
 import { t } from '../i18n/ru';
 import { useUi } from '../stores/ui';
@@ -104,10 +106,12 @@ export function projectMenu(p: Project): MenuEntry[] {
       : [
           {
             label: t.actions.moveProject,
-            icon: <FolderInput size={I} />,
+            icon: <FolderPen size={I} />,
             run: () => useUi.getState().set({ dialog: { kind: 'moveProject', path: p.path } }),
           } as MenuEntry,
         ]),
+    'sep',
+    ...groupEntries(p),
     'sep',
     {
       label: t.actions.createProject,
@@ -119,6 +123,39 @@ export function projectMenu(p: Project): MenuEntry[] {
       icon: <GitBranch size={I} />,
       run: () => useUi.getState().set({ dialog: { kind: 'clone' } }),
     },
+  ];
+}
+
+/** «В группу «…»» for every other group, «В новую группу…», «Убрать из группы» (BACKLOG 21) */
+function groupEntries(p: Project): MenuEntry[] {
+  const groups = [...useData.getState().groups].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  const cur = groups.find((g) => g.id === p.group);
+  return [
+    ...groups
+      .filter((g) => g.id !== cur?.id)
+      .map((g): MenuEntry => ({
+        label: t.groups.moveTo(g.name),
+        icon: <Group size={I} />,
+        run: () => A.setProjectGroup(p.path, g.id),
+      })),
+    { label: t.groups.toNew, icon: <Plus size={I} />, run: () => A.newGroup(p.path) },
+    ...(cur
+      ? [
+          {
+            label: t.groups.removeFrom(cur.name),
+            icon: <Ungroup size={I} />,
+            run: () => A.setProjectGroup(p.path, null),
+          } as MenuEntry,
+        ]
+      : []),
+  ];
+}
+
+export function groupMenu(g: ProjectGroup): MenuEntry[] {
+  return [
+    { label: t.groups.rename, icon: <Pencil size={I} />, run: () => A.renameGroup(g) },
+    'sep',
+    { label: t.groups.delete, icon: <Trash2 size={I} />, danger: true, run: () => A.deleteGroup(g) },
   ];
 }
 

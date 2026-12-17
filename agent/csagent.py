@@ -30,7 +30,7 @@ if HERE not in sys.path:          # -I (isolated, safe-path) does not put the sc
     sys.path.insert(0, HERE)
 
 from cclib import (accounts, askpass, chats, claudecfg, claudeinput, doctor, files, gitview, limits, netstat,  # noqa: E402
-                   openurl, paths, projectmove, projects, route, search, sessions, system, tmux, tunnelhold, turns, usage, winfs,
+                   groups, openurl, paths, projectmove, projects, route, search, sessions, system, tmux, tunnelhold, turns, usage, winfs,
                    worktrees)
 
 AGENT_VERSION = '0.4.0'
@@ -170,6 +170,7 @@ class Agent:
         self.turns = turns.TurnTail()  # hook events: a turn finished / Claude needs input
         self.chat_models = None     # id -> Chat
         self.projects = None        # Project[]
+        self.groups = None          # [{id, name, collapsed}] (BACKLOG 21)
         self.projects_dirty = True
         self.claude_ver = doctor.claude_version()
         self.last_git_force = time.time()
@@ -190,7 +191,8 @@ class Agent:
             'kill_session': self.m_kill_session, 'archive_chat': self.m_archive_chat,
             'restore_chat': self.m_restore_chat, 'rename_chat': self.m_rename_chat,
             'create_project': self.m_create_project, 'project_move': self.m_project_move,
-            'project_busy': self.m_project_busy, 'usage': self.m_usage, 'doctor': self.m_doctor,
+            'project_busy': self.m_project_busy, 'group_create': self.m_group_create, 'group_edit': self.m_group_edit,
+            'group_delete': self.m_group_delete, 'project_group': self.m_project_group, 'usage': self.m_usage, 'doctor': self.m_doctor,
             'system': self.m_system, 'mosh_list': self.m_mosh_list, 'mosh_kill_stale': self.m_mosh_kill_stale,
             'resync': self.m_resync,
             'winfs_status': self.m_winfs_status, 'winfs_mount': self.m_winfs_mount,
@@ -300,9 +302,10 @@ class Agent:
                 res[d] = (info['session'], info['status'])
         return res
 
-    def build_projects(self, git=True):
+    def build_projects(self, git=True, st=None):
         every = [c for c in chats.load_index() if not c.get('archived')]
-        return projects.build(every, self.live_by_project(every), git=git)
+        st = st or groups.load()
+        return projects.build(every, self.live_by_project(every), git=git, group_of=st['projects'])
 
     # -------------------------------------------------------------- pollers
     def poll_sessions(self, force_tmux=False):
@@ -374,10 +377,11 @@ class Agent:
 
     def poll_projects(self, force=False):
         with self.state:
-            snap = self.build_projects()
-            if force or snap != self.projects:
-                self.projects = snap
-                self.emit('projects_changed', {'full': snap})
+            st = groups.load()
+            snap = self.build_projects(st=st)
+            if force or snap != self.projects or st['groups'] != self.groups:
+                self.projects, self.groups = snap, st['groups']
+                self.emit('projects_changed', {'full': snap, 'groups': st['groups']})
             self.projects_dirty = False
 
     def poll_busy_git(self):
@@ -553,7 +557,8 @@ class Agent:
     def m_list_projects(self, p):
         git = p_bool(p, 'git', True)
         with self.state:
-            return {'projects': self.build_projects(git=git)}
+            st = groups.load()
+            return {'projects': self.build_projects(git=git, st=st), 'groups': st['groups']}
 
     def m_list_dirs(self, p):
         every = [c for c in chats.load_index() if not c.get('archived')]
@@ -804,6 +809,49 @@ class Agent:
         self.soon('chats', 'projects')
         return {'project': self._project_model(res['path']), 'from': p_str(p, 'from'), 'chats': res['chats'],
                 'warnings': res['warnings']}
+
+    # ---- project groups in the list (BACKLOG 21): the answer is the new state, projects_changed follows at once
+    GROUP_RE = re.compile(r'^g[0-9a-f]{8}$')
+
+    def _groups_done(self, st):
+        with self.state:
+            self.projects_dirty = True
+        self.poll_projects()
+        return {'groups': st['groups']}
+
+    def _group_call(self, fn, *a, **kw):
+        try:
+            return fn(*a, **kw)
+        except groups.GroupError as e:
+            raise AgentError(e.code, e.message)
+
+    def _project_path(self, p):
+        rp = projects.resolve_existing_dir(p_str(p, 'path'))
+        if not rp:
+            raise AgentError('not_found', 'папки проекта нет')
+        return rp
+
+    def m_group_create(self, p):
+        name = p_str(p, 'name', max_len=200)
+        path = self._project_path(p) if p.get('path') is not None else None
+        st, gid = self._group_call(groups.create, name, path)
+        return dict(self._groups_done(st), id=gid)
+
+    def m_group_edit(self, p):
+        gid = p_str(p, 'id', pattern=self.GROUP_RE)
+        name = p_str(p, 'name', required=False, max_len=200)
+        collapsed = p_bool(p, 'collapsed', None) if 'collapsed' in p else None
+        return self._groups_done(self._group_call(groups.edit, gid, name, collapsed))
+
+    def m_group_delete(self, p):
+        return self._groups_done(self._group_call(groups.delete, p_str(p, 'id', pattern=self.GROUP_RE)))
+
+    def m_project_group(self, p):
+        path = self._project_path(p)
+        if 'group' not in p:
+            raise AgentError('bad_request', 'нет параметра group')
+        gid = None if p['group'] is None else p_str(p, 'group', pattern=self.GROUP_RE)
+        return self._groups_done(self._group_call(groups.assign, path, gid))
 
     def m_usage(self, p):
         return usage.usage(p_int(p, 'maxAge', 60, 0, 86400))
