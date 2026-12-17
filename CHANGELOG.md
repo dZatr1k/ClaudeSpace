@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.17
 App:
 - A project can be renamed or moved to another folder on the VM: «Переименовать или перенести…» in the project's
   context menu (and in the palette's project actions). The dialog shows the full path with the folder name selected;
