@@ -45,6 +45,7 @@ export function AccountChoice({
       </span>
       {list.accounts.map((a) => (
         <button
+          data-ui="accountChoice.account"
           key={a.id}
           type="button"
           role="radio"

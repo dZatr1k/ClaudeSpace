@@ -48,6 +48,7 @@ function FileRow({ root, row, current }: { root: string; row: Row; current: bool
   const m = MARK[kind];
   return (
     <button
+      data-ui="git.file"
       type="button"
       aria-current={current ? 'true' : undefined}
       className={`flex h-7 w-full min-w-0 items-center gap-2 rounded-[4px] px-2 text-left text-[13px] transition-colors duration-100 hover:bg-hover active:bg-selected ${current ? 'bg-selected' : ''}`}
@@ -153,6 +154,7 @@ function Tasks({
               </div>
             </div>
             <button
+              data-ui="git.worktree.chat"
               type="button"
               className={icon}
               aria-label={t.worktrees.chat(name)}
@@ -162,6 +164,7 @@ function Tasks({
               <MessageSquarePlus size={14} aria-hidden />
             </button>
             <button
+              data-ui="git.worktree.lazygit"
               type="button"
               className={icon}
               aria-label={t.worktrees.lazygit(name)}
@@ -171,6 +174,7 @@ function Tasks({
               <SquareTerminal size={14} aria-hidden />
             </button>
             <button
+              data-ui="git.worktree.remove"
               type="button"
               className={`${icon} hover:text-st-error`}
               aria-label={t.worktrees.removeOne(name)}
@@ -255,6 +259,7 @@ export function GitPanel({ folder }: { folder: string }) {
           </div>
         </div>
         <button
+          data-ui="git.refresh"
           type="button"
           aria-label={t.files.refresh}
           title={t.files.refresh}
@@ -296,6 +301,7 @@ export function GitPanel({ folder }: { folder: string }) {
               {log.commits.map((c) => (
                 <li key={c.hash}>
                   <button
+                    data-ui="git.commit"
                     type="button"
                     aria-label={t.gitPanel.commitOpen(c.subject)}
                     aria-current={viewer?.kind === 'commit' && viewer.hash === c.hash ? 'true' : undefined}
@@ -320,10 +326,10 @@ export function GitPanel({ folder }: { folder: string }) {
 
       <div className="shrink-0 space-y-2 border-t border-line p-3">
         <div className="flex flex-wrap gap-2">
-          <Button small onClick={() => newTaskDialog(wts?.main ?? root)}>
+          <Button data-ui="git.newTask" small onClick={() => newTaskDialog(wts?.main ?? root)}>
             <GitBranchPlus size={14} aria-hidden /> {t.worktrees.newTask}
           </Button>
-          <Button small onClick={() => A.openTemp('lazygit', root)}>
+          <Button data-ui="git.lazygit" small onClick={() => A.openTemp('lazygit', root)}>
             <SquareTerminal size={14} aria-hidden /> {t.gitPanel.lazygit}
           </Button>
         </div>

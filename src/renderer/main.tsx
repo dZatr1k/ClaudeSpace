@@ -26,6 +26,10 @@ import { openVmPort, wireOpenUrl } from './lib/ports';
 import { useData } from './stores/data';
 import { useTabs } from './stores/tabs';
 import { defaultLayout, useUi } from './stores/ui';
+import uiCatalog from 'virtual:ui-catalog';
+import { knownCommands, wireUiStats } from './lib/uiStats';
+import { getCommands } from './commands';
+import { HOTKEY_LABELS } from './keymap';
 
 function applyTheme() {
   const s = useUi.getState().settings;
@@ -94,6 +98,8 @@ async function init() {
   wireAskpass();
   wireOpenUrl();
   wireSearch();
+  wireUiStats(uiCatalog);
+  knownCommands([...Object.keys(HOTKEY_LABELS), ...getCommands().map((c) => c.id)]);
 
   // restore layout + tmux tabs (DESIGN §4.1); temporary tabs are not restored
   if (ws) {

@@ -53,6 +53,9 @@ export const IPC_CHANNEL_NAMES = [
   'update.state',
   'update.check',
   'update.install',
+  'stats.hit',
+  'stats.known',
+  'stats.reset',
 ] as const;
 
 export const IPC_EVENT_NAMES = [

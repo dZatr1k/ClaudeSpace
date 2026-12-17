@@ -138,22 +138,29 @@ export function ConnPopover({
         )}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button small onClick={() => void invoke('conn.retryNow')}>
+        <Button data-ui="conn.reconnect" small onClick={() => void invoke('conn.retryNow')}>
           {t.conn.reconnect}
         </Button>
-        <Button small variant="ghost" onClick={() => void invoke('conn.disconnect')}>
+        <Button
+          data-ui="conn.disconnect"
+          small
+          variant="ghost"
+          onClick={() => void invoke('conn.disconnect')}
+        >
           {t.conn.disconnect}
         </Button>
       </div>
       {dev && (
         <div className="mt-2 flex flex-col gap-1 border-t border-line pt-2">
           <button
+            data-ui="conn.debugDrop"
             className="text-left text-faint hover:text-fg hover:underline"
             onClick={() => void invoke('conn.debugDrop')}
           >
             {t.conn.debugDrop}
           </button>
           <button
+            data-ui="conn.debugFreeze"
             className="text-left text-faint hover:text-fg hover:underline"
             onClick={() => void invoke('conn.debugFreeze')}
           >
@@ -183,6 +190,7 @@ function SplitMenu() {
         ...SPLIT_MODES.map((m) => {
           const I = SPLIT_ICON[m];
           return {
+            uiId: 'menu.split.mode',
             label: t.split.modes[m] ?? m,
             icon: <I size={13} />,
             hint: m === split ? '✓' : undefined,
@@ -191,6 +199,7 @@ function SplitMenu() {
         }),
         'sep' as const,
         {
+          uiId: 'menu.split.next',
           label: t.split.next,
           hint: 'Ctrl+Alt+→',
           disabled: split === 'single',
@@ -199,6 +208,7 @@ function SplitMenu() {
       ]}
       trigger={
         <button
+          data-ui="titlebar.split"
           type="button"
           title={t.split.menu}
           aria-label={t.split.menu}
@@ -230,6 +240,7 @@ function TabButton({
   return (
     <ContextMenu items={() => tabMenu(tab)}>
       <div
+        data-ui="titlebar.tab"
         role="tab"
         aria-selected={active}
         data-tab={tab.session ?? tab.title}
@@ -261,6 +272,7 @@ function TabButton({
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {info.account && accTip && <AccountBadge a={info.account} label={accTip} />}
         <button
+          data-ui="titlebar.tab.close"
           aria-label={t.actions.closeTab}
           className={`rounded-[4px] p-0.5 text-muted hover:bg-selected hover:text-fg ${active ? 'opacity-70' : 'opacity-0 group-hover:opacity-70 focus-visible:opacity-100'} hover:!opacity-100`}
           onClick={(e) => {
@@ -286,11 +298,13 @@ export function TitleBar() {
   const platform = window.cs?.platform ?? 'win32';
   return (
     <header
+      data-ui-area="titlebar"
       className="drag relative flex h-9 shrink-0 items-end border-b border-line bg-surface pl-2"
       style={{ paddingRight: platform === 'darwin' ? 8 : 140 }}
     >
       <div className="flex h-9 items-center gap-2 pr-2">
         <button
+          data-ui="titlebar.conn"
           className="no-drag flex h-7 items-center gap-2 rounded-[6px] px-2 hover:bg-hover active:bg-selected"
           onClick={() => setPop((p) => !p)}
           title={t.conn.title}
@@ -324,6 +338,7 @@ export function TitleBar() {
         ))}
         <div className="no-drag flex h-[30px] shrink-0 items-center">
           <IconButton
+            data-ui="titlebar.newChat"
             title={`${t.actions.newChat} (Ctrl+Shift+N)`}
             onClick={() => A.newChatHere()}
             disabled={!online}
@@ -333,6 +348,7 @@ export function TitleBar() {
           <DropdownMenu
             trigger={
               <button
+                data-ui="titlebar.newMenu"
                 className="no-drag -ml-1 rounded-[6px] p-1 text-muted hover:bg-hover hover:text-fg"
                 aria-label={t.actions.newTabMenu}
                 title={t.actions.newTabMenu}
@@ -342,19 +358,32 @@ export function TitleBar() {
             }
             items={[
               {
+                uiId: 'menu.new.chatDialog',
                 label: t.actions.newChatDots,
                 hint: 'Ctrl+Shift+T',
                 run: () => useUi.getState().set({ dialog: { kind: 'newChat' } }),
               },
-              { label: t.actions.shellHome, run: () => A.openTemp('shell', A.homeDir()) },
               {
+                uiId: 'menu.new.shellHome',
+                label: t.actions.shellHome,
+                run: () => A.openTemp('shell', A.homeDir()),
+              },
+              {
+                uiId: 'menu.new.lazygit',
                 label: t.actions.lazygit,
                 hint: 'Ctrl+Shift+G',
                 disabled: !A.activeCwd(),
                 run: () => A.openTemp('lazygit', A.activeCwd() ?? A.homeDir()),
               },
               ...(tabs.length > 6
-                ? (['sep', ...tabs.map((x) => ({ label: x.title, run: () => A.focusTab(x.id) }))] as const)
+                ? ([
+                    'sep',
+                    ...tabs.map((x) => ({
+                      uiId: 'menu.new.focusTab',
+                      label: x.title,
+                      run: () => A.focusTab(x.id),
+                    })),
+                  ] as const)
                 : []),
             ]}
           />
@@ -362,6 +391,7 @@ export function TitleBar() {
       </div>
       <div className="no-drag flex h-9 items-center gap-1 pl-2">
         <button
+          data-ui="titlebar.palette"
           type="button"
           title={`${t.actions.palette} (Ctrl+K, Ctrl+Shift+P)`}
           aria-label={t.actions.palette}
@@ -373,19 +403,32 @@ export function TitleBar() {
           <Kbd>Ctrl K</Kbd>
         </button>
         <SplitMenu />
-        <IconButton title={t.statusBar.usageTip} onClick={() => useUi.getState().set({ system: 'usage' })}>
+        <IconButton
+          data-ui="titlebar.usage"
+          title={t.statusBar.usageTip}
+          onClick={() => useUi.getState().set({ system: 'usage' })}
+        >
           <ChartColumn size={15} aria-hidden />
           <span className="ml-1 hidden text-[12px] lg:inline">{t.claudeScreen.usageButton}</span>
         </IconButton>
-        <IconButton title={t.claudeScreen.open} onClick={() => openClaudeScreen()}>
+        <IconButton
+          data-ui="titlebar.claudeScreen"
+          title={t.claudeScreen.open}
+          onClick={() => openClaudeScreen()}
+        >
           <BookText size={15} aria-hidden />
           <span className="ml-1 hidden text-[12px] md:inline">{t.claudeScreen.button}</span>
         </IconButton>
-        <IconButton title={`${t.actions.rdp} (Ctrl+Alt+R)`} onClick={() => A.openRdp()}>
+        <IconButton
+          data-ui="titlebar.rdp"
+          title={`${t.actions.rdp} (Ctrl+Alt+R)`}
+          onClick={() => A.openRdp()}
+        >
           <Monitor size={15} aria-hidden />
           <span className="ml-1 text-[12px]">RDP</span>
         </IconButton>
         <IconButton
+          data-ui="titlebar.settings"
           title={`${t.actions.settings} (Ctrl+,)`}
           onClick={() => useUi.getState().set({ settingsOpen: 'connection' })}
         >

@@ -4,7 +4,15 @@
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -1044,14 +1052,14 @@ test('projects: groups in the list, by menu and by dragging (BACKLOG 21)', async
     // by dragging
     await win.getByTestId('project-home').dragTo(group);
     await expect(group.getByTestId('project-home')).toBeVisible();
-    await expect(group.getByRole('button', { name: /Игры/ })).toContainText('2');
+    await expect(group.getByRole('button', { name: /^Игры/ })).toContainText('2');
     await win.getByTestId('project-Alpha').click();
     await win.screenshot({ path: join(SHOTS, '43-project-groups.png') });
     await setTheme(win, 'light');
     await win.screenshot({ path: join(SHOTS, '44-project-groups-light.png') });
     await setTheme(win, 'dark');
     // collapsed: kept by the agent on the VM
-    await group.getByRole('button', { name: /Игры/ }).click();
+    await group.getByRole('button', { name: /^Игры/ }).click();
     await expect(group.getByTestId('project-Alpha')).toHaveCount(0);
     await expect
       .poll(() => JSON.parse(readFileSync(stateFile, 'utf8')).groups[0].collapsed as boolean)
@@ -1061,7 +1069,7 @@ test('projects: groups in the list, by menu and by dragging (BACKLOG 21)', async
     await expect(group.getByTestId('project-Alpha')).toBeVisible();
     await expect(group.getByTestId('project-home')).toHaveCount(0);
     await win.getByRole('textbox', { name: 'Фильтр' }).fill('');
-    await group.getByRole('button', { name: /Игры/ }).click();
+    await group.getByRole('button', { name: /^Игры/ }).click();
     // out of the group by dragging onto «Без группы»
     await group.getByTestId('project-home').dragTo(win.getByTestId('group-rest'));
     await expect(win.getByTestId('group-rest').getByTestId('project-home')).toBeVisible();
@@ -1078,4 +1086,86 @@ test('projects: groups in the list, by menu and by dragging (BACKLOG 21)', async
   } finally {
     await app.close();
   }
+});
+
+test('ui usage stats: clicks, menus, hotkeys and screens counted in ui-stats.json (BACKLOG 26)', async () => {
+  killTmux();
+  const file = join(ud, 'ui-stats.json');
+  rmSync(file, { force: true });
+  const d = new Date();
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // dev runs do not count unless asked to
+  let run = await launch({ CLAUDESPACE_UI_STATS: '1' });
+  try {
+    const { win, errors } = run;
+    await expect(win.getByTestId('status-usage')).toBeVisible({ timeout: 30_000 });
+    await win.getByRole('tab', { name: 'Проекты' }).click();
+    await win.getByTestId('project-Alpha').click();
+    await win.getByTestId('project-Alpha').click({ button: 'right' });
+    await win.getByRole('menuitem', { name: 'Переименовать или перенести…' }).click();
+    await expect(win.getByRole('dialog')).toBeVisible();
+    await win.keyboard.press('Escape');
+    await win.keyboard.press('Control+k');
+    await expect(win.getByRole('dialog')).toBeVisible();
+    await win.keyboard.press('Escape');
+    await win.getByRole('button', { name: /^Настройки \(/ }).click();
+    await win.getByRole('button', { name: 'О программе' }).click();
+    const row = win.locator('[data-settings]').getByText('Статистика нажатий', { exact: true });
+    await expect(row).toBeVisible();
+    await win.screenshot({ path: join(SHOTS, '45-settings-ui-stats.png') });
+    await setTheme(win, 'light');
+    await win.screenshot({ path: join(SHOTS, '46-settings-ui-stats-light.png') });
+    await setTheme(win, 'dark');
+    expect(errors.filter((e) => !/Autofill|DevTools/.test(e))).toEqual([]);
+  } finally {
+    await run.app.close(); // the counters are written on quit
+  }
+  const raw = readFileSync(file, 'utf8');
+  const data = JSON.parse(raw) as {
+    firstSeen: Record<string, string>;
+    days: Record<string, Record<string, Record<string, number>>>;
+  };
+  const today = data.days[day] ?? {};
+  expect(today['sidebar.project']?.click).toBeGreaterThanOrEqual(1);
+  expect(today['menu.project.rename']?.click).toBe(1);
+  expect(today['view.dialog.moveProject']?.open).toBe(1);
+  expect(today['cmd.palette']?.hotkey).toBe(1);
+  expect(today['view.palette']?.open).toBe(1);
+  expect(today['titlebar.settings']?.click).toBe(1);
+  expect(today['settings.nav']?.click).toBe(1);
+  expect(today['view.settings.about']?.open).toBe(1);
+  expect(Object.keys(today).filter((id) => id.startsWith('unlabeled.'))).toEqual([]);
+  expect(data.firstSeen['menu.project.rename']).toBe(day);
+  expect(data.firstSeen['view.settings.about']).toBe(day);
+  expect(data.firstSeen['cmd.settings']).toBe(day);
+  // ids and counts only: no project names or paths
+  expect(raw).not.toMatch(/Alpha|alpha|\/home|\/tmp/);
+
+  // «Удалить собранное» removes the file; with the setting off nothing more is counted
+  run = await launch({ CLAUDESPACE_UI_STATS: '1' });
+  try {
+    const { win } = run;
+    await expect(win.getByTestId('status-usage')).toBeVisible({ timeout: 30_000 });
+    await win.getByRole('button', { name: /^Настройки \(/ }).click();
+    await win.getByRole('button', { name: 'О программе' }).click();
+    await win.getByRole('button', { name: 'Удалить собранное' }).click();
+    await win
+      .getByRole('dialog', { name: 'Удалить статистику нажатий?' })
+      .getByRole('button', { name: 'Удалить' })
+      .click();
+    await expect.poll(() => existsSync(file)).toBe(false);
+    await win.locator('input[data-ui="settings.about.uiStats"]').uncheck();
+    await win.keyboard.press('Escape');
+    await win.getByTestId('project-Alpha').click();
+  } finally {
+    await run.app.close();
+  }
+  // the click that turned it off is the last one counted; the catalog is announced again after the reset
+  const after = JSON.parse(readFileSync(file, 'utf8')) as typeof data;
+  expect(Object.keys(after.days[day] ?? {}).sort()).toEqual(['settings.about.uiStats']);
+  expect(after.firstSeen['sidebar.project']).toBe(day);
+  const settings = JSON.parse(readFileSync(join(ud, 'settings.json'), 'utf8')) as {
+    uiStats?: { enabled: boolean };
+  };
+  expect(settings.uiStats?.enabled).toBe(false);
 });

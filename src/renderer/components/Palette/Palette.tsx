@@ -1,6 +1,6 @@
 import { Command as Cmdk } from 'cmdk';
 import { Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import type { Chat, Project, Session } from '@shared/model';
 import * as A from '../../actions';
@@ -9,6 +9,7 @@ import { t } from '../../i18n/ru';
 import { formatAgo } from '../../lib/format';
 import { fuzzyScore } from '../../lib/fuzzy';
 import { claudeUi, sessionStatus } from '../../lib/status';
+import { countCommand, countUi, knownCommands } from '../../lib/uiStats';
 import { useConn } from '../../stores/conn';
 import { useData } from '../../stores/data';
 import { useUi } from '../../stores/ui';
@@ -28,6 +29,20 @@ interface Entry {
   run: () => void;
   secondary?: () => MenuEntry[];
   score: number;
+}
+
+/** what a pick from the palette counts as (BACKLOG 26), by the entry's key prefix; actions count as their command */
+const PICKS: { prefix: string; uiId: string }[] = [
+  { prefix: 's:', uiId: 'palette.session' },
+  { prefix: 'c:', uiId: 'palette.chat' },
+  { prefix: 'p:', uiId: 'palette.project' },
+  { prefix: 'fts', uiId: 'palette.searchText' },
+];
+
+function countPick(key: string) {
+  if (key.startsWith('a:')) return countCommand(key.slice(2), 'palette');
+  const pick = PICKS.find((x) => key.startsWith(x.prefix));
+  if (pick) countUi(pick.uiId, 'palette');
 }
 
 const recent: string[] = [];
@@ -124,6 +139,11 @@ export function Palette() {
   const [value, setValue] = useState('');
   const [secondary, setSecondary] = useState<{ title: string; items: MenuItem[] } | null>(null);
 
+  // commands that exist only in a context (a project open, a model list) join the catalog when seen
+  useEffect(() => {
+    if (open) knownCommands(getCommands().map((c) => c.id));
+  }, [open]);
+
   const close = () => {
     useUi.getState().set({ palette: false });
     setQ('');
@@ -188,6 +208,7 @@ export function Palette() {
   const run = (e: Entry) => {
     if (e.needsVm && !online) return;
     remember(e.key.replace(/^r:/, ''));
+    countPick(e.key.replace(/^r:/, ''));
     close();
     e.run();
   };
@@ -244,11 +265,13 @@ export function Palette() {
                 >
                   {secondary.items.map((it, i) => (
                     <Cmdk.Item
+                      data-ui-counted
                       key={i}
                       value={`sec:${i}`}
                       disabled={it.disabled}
                       onSelect={() => {
                         close();
+                        countUi(it.uiId, 'palette');
                         it.run();
                       }}
                       className="flex h-9 items-center gap-2.5 rounded-[6px] px-2.5 text-[13px] data-[selected=true]:bg-selected data-[selected=true]:shadow-[inset_0_0_0_1px_var(--border-control)] data-[disabled=true]:opacity-45"
@@ -270,6 +293,7 @@ export function Palette() {
                       const off = e.needsVm && !online;
                       return (
                         <Cmdk.Item
+                          data-ui-counted
                           key={e.key}
                           value={e.key}
                           onSelect={() => run(e)}

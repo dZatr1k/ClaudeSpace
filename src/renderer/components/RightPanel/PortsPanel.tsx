@@ -67,15 +67,25 @@ function Row({
           </div>
         )}
       </div>
-      <IconButton title={t.ports.open} disabled={!online} onClick={() => void openVmPort(port)}>
+      <IconButton
+        data-ui="ports.open"
+        title={t.ports.open}
+        disabled={!online}
+        onClick={() => void openVmPort(port)}
+      >
         <ExternalLink size={14} aria-hidden />
       </IconButton>
       {fwd && !fwd.direct ? (
-        <IconButton title={t.ports.close} onClick={() => void invoke('ports.close', { vmPort: port })}>
+        <IconButton
+          data-ui="ports.close"
+          title={t.ports.close}
+          onClick={() => void invoke('ports.close', { vmPort: port })}
+        >
           <Unplug size={14} aria-hidden />
         </IconButton>
       ) : (
         <IconButton
+          data-ui="ports.forward"
           title={t.ports.forward}
           disabled={!online || !!fwd?.direct}
           onClick={() => void forwardVmPort(port)}
@@ -83,10 +93,16 @@ function Row({
           <Plug size={14} aria-hidden />
         </IconButton>
       )}
-      <IconButton title={t.ports.copy} disabled={!online} onClick={() => void copyUrl(port)}>
+      <IconButton
+        data-ui="ports.copy"
+        title={t.ports.copy}
+        disabled={!online}
+        onClick={() => void copyUrl(port)}
+      >
         <Copy size={14} aria-hidden />
       </IconButton>
       <IconButton
+        data-ui="ports.pin"
         title={pinned ? t.ports.unpin : t.ports.pin}
         active={pinned}
         onClick={() => void setPinned(port, !pinned)}

@@ -64,11 +64,18 @@ export function ClaudeBar() {
       <span className="tnum min-w-0 flex-1 truncate pl-1 text-[12px] text-muted" aria-live="polite">
         {statusLine(c.status, c.statusAt)}
       </span>
-      <button type="button" className={btn} title={t.attach.buttonHint} onClick={() => void attachToActive()}>
+      <button
+        data-ui="claudeBar.attach"
+        type="button"
+        className={btn}
+        title={t.attach.buttonHint}
+        onClick={() => void attachToActive()}
+      >
         <Paperclip size={13} aria-hidden /> {t.attach.button}
       </button>
       {canInterrupt(c) && (
         <button
+          data-ui="claudeBar.interrupt"
           type="button"
           className={`${btn} text-fg`}
           title={t.claudeBar.interruptHint}
@@ -78,6 +85,7 @@ export function ClaudeBar() {
         </button>
       )}
       <button
+        data-ui="claudeBar.compact"
         type="button"
         className={btn}
         disabled={!idle}
@@ -87,6 +95,7 @@ export function ClaudeBar() {
         <FoldVertical size={13} aria-hidden /> {t.claudeBar.compact}
       </button>
       <button
+        data-ui="claudeBar.clear"
         type="button"
         className={btn}
         disabled={!idle}
@@ -98,13 +107,20 @@ export function ClaudeBar() {
       <DropdownMenu
         align="end"
         items={CLAUDE_MODELS.map((m) => ({
+          uiId: 'menu.claudeBar.model',
           label: t.claudeBar.models[m] ?? m,
           hint: `/model ${m}`,
           disabled: !idle,
           run: () => setModel(m, c),
         }))}
         trigger={
-          <button type="button" className={btn} disabled={!idle} title={why ?? t.claudeBar.modelHint}>
+          <button
+            data-ui="claudeBar.model"
+            type="button"
+            className={btn}
+            disabled={!idle}
+            title={why ?? t.claudeBar.modelHint}
+          >
             <Cpu size={13} aria-hidden /> {t.claudeBar.model}
             <ChevronDown size={12} aria-hidden />
           </button>

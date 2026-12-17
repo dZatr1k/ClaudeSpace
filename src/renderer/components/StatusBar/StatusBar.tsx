@@ -55,8 +55,12 @@ export function StatusBar() {
   const item =
     'flex h-full items-center gap-1.5 px-2 transition-colors duration-100 hover:bg-hover hover:text-fg';
   return (
-    <footer className="relative flex h-6 shrink-0 items-center border-t border-line bg-surface text-[12px] text-muted tnum">
+    <footer
+      data-ui-area="status"
+      className="relative flex h-6 shrink-0 items-center border-t border-line bg-surface text-[12px] text-muted tnum"
+    >
       <button
+        data-ui="status.conn"
         className={`${item} ${online ? '' : 'text-fg'}`}
         onClick={() => setPop((p) => !p)}
         data-testid="status-conn"
@@ -74,6 +78,7 @@ export function StatusBar() {
           <DropdownMenu
             items={[
               ...accounts.accounts.map((a) => ({
+                uiId: 'menu.account.switch',
                 label: a.name,
                 icon: <AccountBadge a={a} />,
                 checked: a.current,
@@ -83,6 +88,7 @@ export function StatusBar() {
               })),
               'sep' as const,
               {
+                uiId: 'menu.account.manage',
                 label: t.accounts.manage,
                 icon: <UserRound size={14} />,
                 run: () => useUi.getState().set({ system: 'accounts' }),
@@ -90,6 +96,7 @@ export function StatusBar() {
             ]}
             trigger={
               <button
+                data-ui="status.account"
                 className={`${item} ${online ? '' : 'text-faint'}`}
                 title={t.accounts.switchTip(accountName(accounts, accounts.current))}
                 data-testid="status-account"
@@ -103,6 +110,7 @@ export function StatusBar() {
         </>
       )}
       <button
+        data-ui="status.resources"
         className={`${item} ${online ? '' : 'text-faint'}`}
         title={staleTip ?? t.statusBar.resourcesTip}
         onClick={() => useUi.getState().set({ system: 'resources' })}
@@ -114,6 +122,7 @@ export function StatusBar() {
       </button>
       <span className="h-3 w-px bg-line" />
       <button
+        data-ui="status.doctor"
         className={`${item} ${online ? '' : 'text-faint'}`}
         title={doctor?.message ?? staleTip ?? t.statusBar.doctorTip}
         onClick={() => useUi.getState().set({ system: 'doctor' })}
@@ -123,6 +132,7 @@ export function StatusBar() {
       </button>
       <span className="h-3 w-px bg-line" />
       <button
+        data-ui="status.usage"
         className={`${item} ${online ? '' : 'text-faint'}`}
         title={staleTip ?? lim?.tip ?? (manyAccounts ? t.accounts.noLimitsTip : t.statusBar.usageTip)}
         onClick={() => useUi.getState().set({ system: 'usage' })}

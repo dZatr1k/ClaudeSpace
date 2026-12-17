@@ -138,6 +138,7 @@ export function FileBody({ path }: { path: string }) {
               [false, t.files.viewText],
             ].map(([v, label]) => (
               <button
+                data-ui="viewer.renderedToggle"
                 key={String(v)}
                 type="button"
                 aria-pressed={rendered === v}
@@ -250,6 +251,7 @@ export function FileViewer() {
         width={980}
         footer={
           <Button
+            data-ui="viewer.commit.pasteHash"
             small
             variant="primary"
             onClick={() => {
@@ -284,17 +286,22 @@ export function FileViewer() {
       footer={
         <>
           {v.kind === 'diff' && (
-            <Button small onClick={() => useUi.getState().set({ viewer: { kind: 'file', path } })}>
+            <Button
+              data-ui="viewer.diff.openFile"
+              small
+              onClick={() => useUi.getState().set({ viewer: { kind: 'file', path } })}
+            >
               <FileText size={14} aria-hidden /> {t.files.open}
             </Button>
           )}
-          <Button small onClick={() => openVsCode(path)}>
+          <Button data-ui="viewer.vscode" small onClick={() => openVsCode(path)}>
             <Code size={14} aria-hidden /> {t.files.vscode}
           </Button>
-          <Button small onClick={() => void downloadFile(path)}>
+          <Button data-ui="viewer.download" small onClick={() => void downloadFile(path)}>
             <Download size={14} aria-hidden /> {t.files.download}
           </Button>
           <Button
+            data-ui="viewer.pastePath"
             small
             variant="primary"
             onClick={() => {

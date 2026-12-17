@@ -108,7 +108,7 @@ function DocEditor({
     return (
       <div className="space-y-3 p-4 text-[13px] text-muted">
         <p>{T().tooBig}</p>
-        <Button small onClick={() => openVsCode(doc.path)}>
+        <Button data-ui="claude.doc.vscodeReadonly" small onClick={() => openVsCode(doc.path)}>
           {t.files.vscode}
         </Button>
       </div>
@@ -142,7 +142,7 @@ function DocEditor({
         <div className="mt-2 flex items-center gap-3 text-[12px] text-st-error" role="alert">
           <span className="min-w-0 flex-1">{problem.conflict ? T().conflict : problem.message}</span>
           {problem.conflict && (
-            <Button small onClick={() => void reload()}>
+            <Button data-ui="claude.doc.reload" small onClick={() => void reload()}>
               <RotateCw size={13} aria-hidden /> {T().reload}
             </Button>
           )}
@@ -150,6 +150,7 @@ function DocEditor({
       )}
       <div className="flex shrink-0 items-center gap-2 pt-3">
         <Button
+          data-ui="claude.doc.revert"
           small
           variant="ghost"
           disabled={!dirty || saving}
@@ -158,10 +159,16 @@ function DocEditor({
           {T().revert}
         </Button>
         <span className="flex-1" />
-        <Button small onClick={() => openVsCode(doc.path)}>
+        <Button data-ui="claude.doc.vscode" small onClick={() => openVsCode(doc.path)}>
           {t.files.vscode}
         </Button>
-        <Button small variant="primary" disabled={!dirty || saving} onClick={() => void save()}>
+        <Button
+          data-ui="claude.doc.save"
+          small
+          variant="primary"
+          disabled={!dirty || saving}
+          onClick={() => void save()}
+        >
           <Save size={13} aria-hidden /> {saving ? T().saving : T().save}
           <span className="mono text-[11px] font-normal opacity-70">Ctrl+S</span>
         </Button>
@@ -188,6 +195,7 @@ function Item({
 }) {
   return (
     <button
+      data-ui="claude.item"
       type="button"
       title={hint}
       aria-current={active ? 'true' : undefined}
@@ -294,6 +302,7 @@ function Group({
     <section className="mt-2 first:mt-0" data-group={id}>
       <h3>
         <button
+          data-ui="claude.group.toggle"
           type="button"
           aria-expanded={open}
           aria-controls={bodyId}
@@ -695,6 +704,7 @@ export function ClaudeScreen() {
         <nav className="flex w-40 shrink-0 flex-col gap-0.5 border-r border-line pr-3" aria-label={T().title}>
           {nav.map((id) => (
             <button
+              data-ui="claude.nav"
               key={id}
               type="button"
               aria-current={open.section === id ? 'page' : undefined}
@@ -709,6 +719,7 @@ export function ClaudeScreen() {
           ))}
           <span className="flex-1" />
           <button
+            data-ui="claude.refresh"
             type="button"
             className="flex h-8 items-center gap-2 rounded-[6px] px-2.5 text-[12px] text-muted hover:bg-hover hover:text-fg"
             onClick={() => guard(() => void load())}

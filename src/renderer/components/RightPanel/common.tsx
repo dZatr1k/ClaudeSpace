@@ -55,7 +55,11 @@ export function ErrorLine({ message, retry }: { message: string; retry: () => vo
       <CircleAlert size={14} className="mt-0.5 shrink-0 text-st-error" aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="text-fg">{t.info.failed(message)}</span>{' '}
-        <button className="font-medium text-accent-text hover:underline" onClick={retry}>
+        <button
+          data-ui="panel.retry"
+          className="font-medium text-accent-text hover:underline"
+          onClick={retry}
+        >
           {t.actions.retry}
         </button>
       </span>

@@ -28,6 +28,7 @@ import { groupProjects } from '../../lib/projectGroups';
 import { Button } from '../ui/Button';
 import { ContextMenu, DropdownMenu } from '../ui/Menu';
 import { StatusIcon } from '../ui/StatusIcon';
+import { countUi } from '../../lib/uiStats';
 
 const sel = () => useUi.getState();
 
@@ -42,7 +43,12 @@ function Row({
   title,
   testid,
   dragPath,
+  ui,
+  uiOpen,
 }: {
+  /** usage stats ids (BACKLOG 26): a click on the row, and opening it (double click, Enter) */
+  ui: string;
+  uiOpen: string;
   selected: boolean;
   /** ◆ «you are here» (DESIGN §5.7): filled = the session of the current tab, outline = open in another tab */
   marker?: 'current' | 'open' | null;
@@ -59,6 +65,7 @@ function Row({
   const onKey = (e: ReactKeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      countUi(uiOpen, 'click');
       onOpen();
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -70,13 +77,17 @@ function Row({
   return (
     <ContextMenu items={menu}>
       <div
+        data-ui={ui}
         data-row
         data-testid={testid}
         tabIndex={0}
         title={title}
         onClick={onSelect}
         onFocus={onSelect}
-        onDoubleClick={onOpen}
+        onDoubleClick={() => {
+          countUi(uiOpen, 'click');
+          onOpen();
+        }}
         onKeyDown={onKey}
         draggable={dragPath ? true : undefined}
         onDragStart={
@@ -103,6 +114,7 @@ function Row({
           align="end"
           trigger={
             <button
+              data-ui="sidebar.rowMenu"
               aria-label={t.sidebar.rowActions}
               title={t.sidebar.rowActions}
               className="hidden shrink-0 rounded-[4px] p-0.5 text-muted hover:bg-selected hover:text-fg group-hover:block group-focus-within:block data-[state=open]:block data-[state=open]:bg-selected"
@@ -141,6 +153,7 @@ function ActiveSection() {
   return (
     <section className={`shrink-0 border-b border-line px-1.5 pb-2 pt-1`} data-section="active">
       <button
+        data-ui="sidebar.active.collapse"
         className="flex h-7 w-full items-center gap-1.5 rounded-[4px] px-1.5 hover:bg-hover"
         onClick={() => sel().set({ activeCollapsed: !collapsed })}
         aria-expanded={!collapsed}
@@ -164,7 +177,12 @@ function ActiveSection() {
           {sorted.length === 0 && (
             <div className="flex items-center justify-between gap-2 px-2 py-1 text-[12px] text-muted">
               {t.sidebar.noSessions}
-              <Button small onClick={() => sel().set({ dialog: { kind: 'newChat' } })} disabled={!online}>
+              <Button
+                data-ui="sidebar.active.newChat"
+                small
+                onClick={() => sel().set({ dialog: { kind: 'newChat' } })}
+                disabled={!online}
+              >
                 <Plus size={13} aria-hidden />
                 {t.actions.newChat}
               </Button>
@@ -182,6 +200,7 @@ function ActiveSection() {
           ))}
           {sorted.length > 5 && (
             <button
+              data-ui="sidebar.active.more"
               className="h-6 rounded-[4px] px-2 text-[12px] text-muted hover:bg-hover hover:text-fg"
               onClick={() => sel().set({ activeExpanded: !expanded })}
             >
@@ -226,6 +245,8 @@ function SessionRow({
     .join('\n');
   return (
     <Row
+      ui="sidebar.session"
+      uiOpen="sidebar.session.open"
       testid={`session-${s.name}`}
       selected={selected}
       marker={current ? 'current' : open ? 'open' : null}
@@ -346,6 +367,7 @@ function GroupBlock({
           style={{ height: H.row }}
         >
           <button
+            data-ui="sidebar.group.toggle"
             className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[4px] pl-1.5 text-left"
             aria-expanded={open}
             onClick={() => A.toggleGroup(group)}
@@ -365,6 +387,7 @@ function GroupBlock({
             align="end"
             trigger={
               <button
+                data-ui="sidebar.group.menu"
                 aria-label={t.groups.actions(group.name)}
                 title={t.groups.actions(group.name)}
                 className="hidden shrink-0 rounded-[4px] p-0.5 text-muted hover:bg-selected hover:text-fg group-hover:block group-focus-within:block data-[state=open]:block data-[state=open]:bg-selected"
@@ -404,6 +427,8 @@ function ProjectItem({ p, chats: pc }: { p: Project; chats: Chat[] }) {
   return (
     <div>
       <Row
+        ui="sidebar.project"
+        uiOpen="sidebar.project.open"
         testid={`project-${p.name}`}
         selected={selected}
         height={H.row}
@@ -414,6 +439,7 @@ function ProjectItem({ p, chats: pc }: { p: Project; chats: Chat[] }) {
         dragPath={p.path}
       >
         <button
+          data-ui="sidebar.project.expand"
           aria-label={open ? t.sidebar.collapse : t.sidebar.expand}
           aria-expanded={open}
           className="-ml-1 rounded-[4px] p-0.5 text-muted hover:bg-selected hover:text-fg"
@@ -450,6 +476,7 @@ function ProjectItem({ p, chats: pc }: { p: Project; chats: Chat[] }) {
           )}
           {pc.length > 10 && (
             <button
+              data-ui="sidebar.project.allChats"
               className="h-6 rounded-[4px] px-2 text-[12px] text-muted hover:bg-hover hover:text-fg"
               onClick={() => {
                 sel().setLayout({ sidebarTab: 'chats' });
@@ -468,6 +495,8 @@ function ProjectItem({ p, chats: pc }: { p: Project; chats: Chat[] }) {
 function NestedChat({ c, height, selected }: { c: Chat; height: number; selected: boolean }) {
   return (
     <Row
+      ui="sidebar.nestedChat"
+      uiOpen="sidebar.nestedChat.open"
       testid={`chat-${c.id}`}
       selected={selected}
       height={height}
@@ -548,6 +577,7 @@ function ChatList({ archived, filter }: { archived: boolean; filter: string }) {
             {nameOf.get(projectFilter) ?? shortPath(projectFilter, home)}
           </span>
           <button
+            data-ui="sidebar.chats.clearProject"
             aria-label={t.sidebar.clearProject}
             title={t.sidebar.clearProject}
             className="rounded-[4px] p-0.5 hover:bg-hover"
@@ -624,6 +654,8 @@ function ChatRow({
 }) {
   return (
     <Row
+      ui="sidebar.chat"
+      uiOpen="sidebar.chat.open"
       testid={`chat-${c.id}`}
       selected={selected}
       height={height}
@@ -650,6 +682,7 @@ function SearchInText({ filter }: { filter: string }) {
   const q = filter.trim();
   return (
     <button
+      data-ui="sidebar.searchInText"
       type="button"
       data-testid="search-in-text"
       className="flex w-full items-center gap-1.5 truncate rounded-[4px] px-2 py-2 text-left text-[12px] text-faint hover:bg-hover hover:text-fg"
@@ -678,12 +711,18 @@ export function Sidebar() {
     { id: 'archive', label: t.sidebar.archive },
   ];
   return (
-    <aside data-sidebar className="flex h-full min-h-0 flex-col bg-surface" key={focusFilter}>
+    <aside
+      data-sidebar
+      data-ui-area="sidebar"
+      className="flex h-full min-h-0 flex-col bg-surface"
+      key={focusFilter}
+    >
       <ActiveSection />
       <div className="shrink-0 px-2 pt-2">
         <div className="flex rounded-[6px] border border-line bg-base p-0.5" role="tablist">
           {tabs.map((x) => (
             <button
+              data-ui="sidebar.tab"
               key={x.id}
               role="tab"
               aria-selected={tab === x.id}
@@ -716,6 +755,7 @@ export function Sidebar() {
             />
             {filter && (
               <button
+                data-ui="sidebar.clearFilter"
                 aria-label={t.sidebar.clearFilter}
                 title={t.sidebar.clearFilter}
                 className="rounded-[4px] p-0.5 text-muted hover:bg-hover hover:text-fg"
@@ -729,6 +769,7 @@ export function Sidebar() {
             align="end"
             trigger={
               <button
+                data-ui="sidebar.create"
                 aria-label={t.sidebar.create}
                 title={t.sidebar.create}
                 className="flex h-7 w-7 items-center justify-center rounded-[6px] text-muted hover:bg-hover hover:text-fg active:bg-selected disabled:opacity-45"
@@ -738,9 +779,17 @@ export function Sidebar() {
               </button>
             }
             items={[
-              { label: t.actions.createProject, run: () => sel().set({ dialog: { kind: 'createProject' } }) },
-              { label: t.actions.clone, run: () => sel().set({ dialog: { kind: 'clone' } }) },
-              { label: t.groups.newGroup, run: () => A.newGroup() },
+              {
+                uiId: 'menu.create.project',
+                label: t.actions.createProject,
+                run: () => sel().set({ dialog: { kind: 'createProject' } }),
+              },
+              {
+                uiId: 'menu.create.clone',
+                label: t.actions.clone,
+                run: () => sel().set({ dialog: { kind: 'clone' } }),
+              },
+              { uiId: 'menu.create.group', label: t.groups.newGroup, run: () => A.newGroup() },
             ]}
           />
         </div>

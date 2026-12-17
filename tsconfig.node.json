@@ -11,6 +11,7 @@
     "vite.splash.config.ts",
     "vite.mobile.config.ts",
     "playwright.config.ts",
+    "scripts/**/*.ts",
     "src/main/**/*",
     "src/preload/**/*",
     "src/shared/**/*",

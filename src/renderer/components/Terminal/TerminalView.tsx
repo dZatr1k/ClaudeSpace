@@ -19,6 +19,7 @@ import { Button } from '../ui/Button';
 import { StatusIcon } from '../ui/StatusIcon';
 import { ContextMenu } from '../ui/Menu';
 import { createHandle, getHandle, mountHandle, openChannel, safeFit, writeToTab } from './controller';
+import { countCommand } from '../../lib/uiStats';
 
 /** A state card over the terminal: icon (shape carries the state), title, one line of why, actions. */
 function Overlay({
@@ -82,7 +83,7 @@ function TermOverlay({ tab }: { tab: Tab }) {
           </>
         }
       >
-        <Button small onClick={() => void invoke('conn.retryNow')}>
+        <Button data-ui="term.offline.retryNow" small onClick={() => void invoke('conn.retryNow')}>
           {t.conn.now}
         </Button>
       </Overlay>
@@ -104,10 +105,15 @@ function TermOverlay({ tab }: { tab: Tab }) {
           title={t.term.error}
           hint={tab.error}
         >
-          <Button small variant="primary" onClick={() => void openChannel(tab.id)}>
+          <Button
+            data-ui="term.failed.retry"
+            small
+            variant="primary"
+            onClick={() => void openChannel(tab.id)}
+          >
             {t.actions.retry}
           </Button>
-          <Button small onClick={() => A.closeTab(tab.id)}>
+          <Button data-ui="term.failed.close" small onClick={() => A.closeTab(tab.id)}>
             {t.actions.closeTab}
           </Button>
         </Overlay>
@@ -119,10 +125,15 @@ function TermOverlay({ tab }: { tab: Tab }) {
           title={t.term.detached(name)}
           hint={t.term.detachedHint}
         >
-          <Button small variant="primary" onClick={() => void openChannel(tab.id)}>
+          <Button
+            data-ui="term.detached.reconnect"
+            small
+            variant="primary"
+            onClick={() => void openChannel(tab.id)}
+          >
             {t.actions.reconnectTab}
           </Button>
-          <Button small onClick={() => A.closeTab(tab.id)}>
+          <Button data-ui="term.detached.close" small onClick={() => A.closeTab(tab.id)}>
             {t.actions.closeTab}
           </Button>
         </Overlay>
@@ -138,6 +149,7 @@ function TermOverlay({ tab }: { tab: Tab }) {
           <>
             {chat && (
               <Button
+                data-ui="term.ended.continue"
                 small
                 variant="primary"
                 onClick={() => {
@@ -148,7 +160,7 @@ function TermOverlay({ tab }: { tab: Tab }) {
                 {t.actions.continueChat}
               </Button>
             )}
-            <Button small onClick={() => A.closeTab(tab.id)}>
+            <Button data-ui="term.ended.close" small onClick={() => A.closeTab(tab.id)}>
               {t.actions.closeTab}
             </Button>
           </>
@@ -173,6 +185,7 @@ function TermOverlay({ tab }: { tab: Tab }) {
             <>
               {ok && tab.dest && (
                 <Button
+                  data-ui="term.exited.newChat"
                   small
                   variant="primary"
                   onClick={() => {
@@ -183,7 +196,7 @@ function TermOverlay({ tab }: { tab: Tab }) {
                   {t.actions.newChatIn(tab.dest.split('/').pop() ?? tab.dest)}
                 </Button>
               )}
-              <Button small onClick={() => A.closeTab(tab.id)}>
+              <Button data-ui="term.exited.close" small onClick={() => A.closeTab(tab.id)}>
                 {t.actions.closeTab}
               </Button>
             </>
@@ -197,10 +210,10 @@ function TermOverlay({ tab }: { tab: Tab }) {
           title={t.term.exited(tab.exitCode ?? null)}
           hint={tab.error}
         >
-          <Button small variant="primary" onClick={() => void openChannel(tab.id)}>
+          <Button data-ui="term.error.retry" small variant="primary" onClick={() => void openChannel(tab.id)}>
             {t.actions.retry}
           </Button>
-          <Button small onClick={() => A.closeTab(tab.id)}>
+          <Button data-ui="term.error.close" small onClick={() => A.closeTab(tab.id)}>
             {t.actions.closeTab}
           </Button>
         </Overlay>
@@ -256,6 +269,7 @@ export function TerminalView({
       const cmd = appShortcut(e, true, dev);
       if (cmd) {
         e.preventDefault();
+        countCommand(cmd, 'hotkey');
         runAppCommand(cmd);
         return false;
       }
@@ -316,12 +330,28 @@ export function TerminalView({
 
   const isShell = tab.kind !== 'tmux';
   const menu = () => [
-    { label: t.actions.copy, hint: 'Ctrl+Shift+C', run: () => copyFromActive() },
-    { label: t.actions.paste, hint: 'Ctrl+Shift+V', run: () => void pasteToActive() },
-    { label: t.actions.selectAll, run: () => getHandle(tab.id)?.term.selectAll() },
-    ...(isShell ? [{ label: t.actions.clear, run: () => getHandle(tab.id)?.term.clear() }] : []),
-    { label: t.actions.find, hint: 'Ctrl+Shift+F', run: () => findInActive() },
-    { label: t.actions.attach, hint: 'Ctrl+Shift+A', run: () => void attachToActive() },
+    { uiId: 'menu.term.copy', label: t.actions.copy, hint: 'Ctrl+Shift+C', run: () => copyFromActive() },
+    {
+      uiId: 'menu.term.paste',
+      label: t.actions.paste,
+      hint: 'Ctrl+Shift+V',
+      run: () => void pasteToActive(),
+    },
+    {
+      uiId: 'menu.term.selectAll',
+      label: t.actions.selectAll,
+      run: () => getHandle(tab.id)?.term.selectAll(),
+    },
+    ...(isShell
+      ? [{ uiId: 'menu.term.clear', label: t.actions.clear, run: () => getHandle(tab.id)?.term.clear() }]
+      : []),
+    { uiId: 'menu.term.find', label: t.actions.find, hint: 'Ctrl+Shift+F', run: () => findInActive() },
+    {
+      uiId: 'menu.term.attach',
+      label: t.actions.attach,
+      hint: 'Ctrl+Shift+A',
+      run: () => void attachToActive(),
+    },
   ];
   const dimmed = !online || tab.term === 'offline';
   const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files');
@@ -372,7 +402,9 @@ export function TerminalView({
       onWheel={(e) => {
         if (e.ctrlKey) {
           e.preventDefault();
-          runAppCommand(e.deltaY < 0 ? 'font.bigger' : 'font.smaller');
+          const cmd = e.deltaY < 0 ? 'font.bigger' : 'font.smaller';
+          countCommand(cmd, 'wheel');
+          runAppCommand(cmd);
         }
       }}
     >
@@ -433,6 +465,7 @@ export function TerminalStack() {
           const r = paneRect(split, i);
           return (
             <button
+              data-ui="term.emptyPane"
               key={`empty-${i}`}
               type="button"
               data-empty-pane={i}

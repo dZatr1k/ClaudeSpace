@@ -43,10 +43,10 @@ function Prompt({ req, queued }: { req: AskpassRequest; queued: number }) {
           {queued > 0 && (
             <span className="mr-auto self-center text-[12px] text-faint">{t.askpass.queued(queued)}</span>
           )}
-          <Button onClick={cancel} data-testid="askpass-cancel">
+          <Button data-ui="askpass.cancel" onClick={cancel} data-testid="askpass-cancel">
             {t.actions.cancel}
           </Button>
-          <Button variant="primary" onClick={submit} data-testid="askpass-ok">
+          <Button data-ui="askpass.send" variant="primary" onClick={submit} data-testid="askpass-ok">
             {t.askpass.send}
           </Button>
         </>

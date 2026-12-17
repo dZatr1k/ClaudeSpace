@@ -45,7 +45,7 @@ export function StartScreen() {
           <div className="mb-6 flex items-start gap-3 rounded-[10px] border border-line-strong bg-surface p-4 text-[13px]">
             <WifiOff size={16} className="mt-0.5 shrink-0 text-st-error" aria-hidden />
             <div className="min-w-0 flex-1 text-muted">{t.start.offlineBody}</div>
-            <Button small onClick={() => void invoke('conn.retryNow')}>
+            <Button data-ui="start.retryNow" small onClick={() => void invoke('conn.retryNow')}>
               {t.conn.now}
             </Button>
           </div>
@@ -53,6 +53,7 @@ export function StartScreen() {
 
         {online && waiting.length > 0 && (
           <button
+            data-ui="start.waiting"
             className={`${card} mb-3 border-st-waiting/50 bg-st-waiting-soft px-4 py-3 hover:border-st-waiting`}
             onClick={() => A.openSession((waiting[0] as (typeof waiting)[number]).name)}
           >
@@ -69,6 +70,7 @@ export function StartScreen() {
 
         {last ? (
           <button
+            data-ui="start.continueLast"
             className={`${card} border-line-strong bg-surface px-4 py-4 hover:border-accent/70 hover:bg-hover`}
             disabled={!online}
             onClick={() => void A.continueChat(last)}
@@ -93,6 +95,7 @@ export function StartScreen() {
 
         <div className="mt-3 grid grid-cols-2 gap-3">
           <button
+            data-ui="start.newChat"
             className={`${card} border-line bg-transparent px-3 py-2.5 hover:border-line-strong hover:bg-surface`}
             disabled={!online}
             onClick={() => useUi.getState().set({ dialog: { kind: 'newChat' } })}
@@ -102,6 +105,7 @@ export function StartScreen() {
             <Kbd>Ctrl+Shift+T</Kbd>
           </button>
           <button
+            data-ui="start.shell"
             className={`${card} border-line bg-transparent px-3 py-2.5 hover:border-line-strong hover:bg-surface`}
             disabled={!online}
             onClick={() => A.openTemp('shell', A.homeDir())}
@@ -116,6 +120,7 @@ export function StartScreen() {
             <h2 className="section-title mb-2 px-2">{t.start.recent}</h2>
             {recent.slice(1).map((c) => (
               <button
+                data-ui="start.recentChat"
                 key={c.id}
                 className="flex h-8 w-full items-center gap-3 rounded-[6px] px-2 text-left hover:bg-surface active:bg-hover disabled:opacity-45"
                 disabled={!online}

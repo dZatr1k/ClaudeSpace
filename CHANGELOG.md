@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.18
+App:
+- UI usage stats on this PC (BACKLOG 26, stage 1): how many times a day each button, menu item, list row, palette
+  pick and command (palette, hotkey) is used and which screens and panels get opened. Counters go to
+  `ui-stats.json` in the app's data folder once a minute and on quit, with the day each id first appeared in this
+  installation. Only ids and counts: no project names, paths or text, and nothing is sent anywhere. «О программе →
+  Статистика нажатий» turns it off and «Удалить собранное» removes the file. On by default; dev runs do not count.
+- Every control carries a fixed `data-ui` id (`area.element`); menu items need a `uiId`. A test fails on a control
+  without an id, a repeated id or one built from a template, and the build reads the ids into a catalog.
+
 ## 0.7.17
 App:
 - A project can be renamed or moved to another folder on the VM: «Переименовать или перенести…» in the project's

@@ -49,6 +49,7 @@ function CopyLine({ text }: { text: string }) {
     <div className="flex items-center gap-2 rounded-[6px] border border-line bg-base py-1 pl-3 pr-1 font-mono text-[12px]">
       <span className="selectable min-w-0 flex-1 truncate">{text}</span>
       <button
+        data-ui="connect.copyValue"
         className="flex h-6 items-center gap-1 rounded-[4px] px-2 font-sans text-muted hover:bg-hover hover:text-fg"
         onClick={() => void invoke('clipboard.write', { text })}
       >
@@ -79,7 +80,7 @@ function Passphrase({ wrong }: { wrong: boolean }) {
           value={v}
           onChange={(e) => setV(e.target.value)}
         />
-        <Button variant="primary" type="submit">
+        <Button data-ui="connect.passphraseLogin" variant="primary" type="submit">
           {t.connect.login}
         </Button>
       </div>
@@ -103,7 +104,10 @@ function StepDetail({ s, platform }: { s: Extract<ConnState, { kind: 'needs-user
         <div className="space-y-2">
           <div>{s.detail ?? t.connect.configMissing}</div>
           <div className="text-[12px] text-muted">{t.connect.manualHint}</div>
-          <Button onClick={() => useUi.getState().set({ settingsOpen: 'connection' })}>
+          <Button
+            data-ui="connect.openSettings"
+            onClick={() => useUi.getState().set({ settingsOpen: 'connection' })}
+          >
             {t.connect.openSettings}
           </Button>
         </div>
@@ -128,9 +132,13 @@ function StepDetail({ s, platform }: { s: Extract<ConnState, { kind: 'needs-user
             </>
           ) : null}
           <div className="flex items-center gap-2">
-            <Button onClick={() => void invoke('conn.retryNow')}>{t.connect.checkAgain}</Button>
+            <Button data-ui="connect.agent.checkAgain" onClick={() => void invoke('conn.retryNow')}>
+              {t.connect.checkAgain}
+            </Button>
             <span className="text-[12px] text-faint">{t.connect.or}</span>
-            <Button onClick={() => setPass(true)}>{t.connect.enterPassphrase}</Button>
+            <Button data-ui="connect.agent.enterPassphrase" onClick={() => setPass(true)}>
+              {t.connect.enterPassphrase}
+            </Button>
           </div>
           {pass && <Passphrase wrong={s.reason === 'passphrase'} />}
         </div>
@@ -139,7 +147,9 @@ function StepDetail({ s, platform }: { s: Extract<ConnState, { kind: 'needs-user
       return (
         <div className="space-y-2">
           <div className="text-st-error">{t.connect.rejected(s.detail ?? '')}</div>
-          <Button onClick={() => void invoke('conn.retryNow')}>{t.connect.checkAgain}</Button>
+          <Button data-ui="connect.auth.checkAgain" onClick={() => void invoke('conn.retryNow')}>
+            {t.connect.checkAgain}
+          </Button>
         </div>
       );
     case 'hostkey-new':
@@ -152,10 +162,17 @@ function StepDetail({ s, platform }: { s: Extract<ConnState, { kind: 'needs-user
           <div className="text-[12px] text-muted">{t.connect.hostNewQ}</div>
           <CopyLine text="ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub" />
           <div className="flex gap-2">
-            <Button variant="primary" onClick={() => void invoke('conn.trustHost', { accept: true })}>
+            <Button
+              data-ui="connect.hostkey.trust"
+              variant="primary"
+              onClick={() => void invoke('conn.trustHost', { accept: true })}
+            >
               {t.connect.trust}
             </Button>
-            <Button onClick={() => void invoke('conn.trustHost', { accept: false })}>
+            <Button
+              data-ui="connect.hostkey.cancel"
+              onClick={() => void invoke('conn.trustHost', { accept: false })}
+            >
               {t.actions.cancel}
             </Button>
           </div>
@@ -177,7 +194,9 @@ function StepDetail({ s, platform }: { s: Extract<ConnState, { kind: 'needs-user
       return (
         <div className="space-y-2">
           <div className="text-st-error">{s.detail ?? t.connect.missingDeps}</div>
-          <Button onClick={() => void invoke('conn.retryNow')}>{t.connect.checkAgain}</Button>
+          <Button data-ui="connect.mismatch.checkAgain" onClick={() => void invoke('conn.retryNow')}>
+            {t.connect.checkAgain}
+          </Button>
         </div>
       );
   }
@@ -300,7 +319,7 @@ export function ConnectScreen() {
             </div>
             <div className="mt-2 flex items-center gap-3">
               <span className="tnum text-muted">{t.connect.retryIn(left)}</span>
-              <Button small onClick={() => void invoke('conn.retryNow')}>
+              <Button data-ui="connect.retryNow" small onClick={() => void invoke('conn.retryNow')}>
                 {t.connect.retryNow}
               </Button>
             </div>
@@ -308,6 +327,7 @@ export function ConnectScreen() {
         )}
         <div className="mt-8">
           <button
+            data-ui="connect.details"
             className="inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] text-muted hover:bg-hover hover:text-fg"
             aria-expanded={!!log}
             onClick={() => (log ? setLog(null) : void invoke('conn.log').then(setLog))}
@@ -321,6 +341,7 @@ export function ConnectScreen() {
                 {log.join('\n')}
               </pre>
               <Button
+                data-ui="connect.copyLog"
                 small
                 className="mt-1"
                 onClick={() => void invoke('clipboard.write', { text: log.join('\n') })}

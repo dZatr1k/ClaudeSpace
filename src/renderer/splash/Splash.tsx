@@ -138,10 +138,10 @@ export function Splash({
             <div className="cs-splash__error">{state.error}</div>
             <div className="cs-splash__retry">{retryIn > 0 ? `Повтор через ${retryIn} с` : 'Повторяю…'}</div>
             <div className="cs-splash__actions">
-              <button className="cs-splash__btn is-primary" onClick={onRetry}>
+              <button data-ui="splash.retry" className="cs-splash__btn is-primary" onClick={onRetry}>
                 Повторить сейчас
               </button>
-              <button className="cs-splash__btn" onClick={onSkip}>
+              <button data-ui="splash.skip" className="cs-splash__btn" onClick={onSkip}>
                 Открыть без связи
               </button>
             </div>

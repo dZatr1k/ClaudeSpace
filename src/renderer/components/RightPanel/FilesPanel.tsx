@@ -151,19 +151,23 @@ export function FilesPanel({ folder }: { folder: string }) {
   };
 
   const fileMenu = (path: string): MenuEntry[] => [
-    { label: t.files.open, run: () => useUi.getState().set({ viewer: { kind: 'file', path } }) },
-    { label: t.files.pastePath, run: () => pastePathToChat(path) },
-    { label: t.files.copyPath, run: () => copyPath(path) },
+    {
+      uiId: 'menu.file.open',
+      label: t.files.open,
+      run: () => useUi.getState().set({ viewer: { kind: 'file', path } }),
+    },
+    { uiId: 'menu.file.pastePath', label: t.files.pastePath, run: () => pastePathToChat(path) },
+    { uiId: 'menu.file.copyPath', label: t.files.copyPath, run: () => copyPath(path) },
     'sep',
-    { label: t.files.download, run: () => void downloadFile(path) },
-    { label: t.files.vscode, run: () => openVsCode(path) },
+    { uiId: 'menu.file.download', label: t.files.download, run: () => void downloadFile(path) },
+    { uiId: 'menu.file.vscode', label: t.files.vscode, run: () => openVsCode(path) },
   ];
   const dirMenu = (path: string): MenuEntry[] => [
-    { label: t.files.uploadHere, run: () => pickUpload(path) },
-    { label: t.files.pastePath, run: () => pastePathToChat(path) },
-    { label: t.files.copyPath, run: () => copyPath(path) },
+    { uiId: 'menu.dir.upload', label: t.files.uploadHere, run: () => pickUpload(path) },
+    { uiId: 'menu.dir.pastePath', label: t.files.pastePath, run: () => pastePathToChat(path) },
+    { uiId: 'menu.dir.copyPath', label: t.files.copyPath, run: () => copyPath(path) },
     'sep',
-    { label: t.files.vscode, run: () => openVsCode(path) },
+    { uiId: 'menu.dir.vscode', label: t.files.vscode, run: () => openVsCode(path) },
   ];
 
   const renderDir = (dir: string, depth: number): React.ReactNode => {
@@ -191,6 +195,7 @@ export function FilesPanel({ folder }: { folder: string }) {
           const current = viewer?.kind === 'file' && viewer.path === path;
           const row = (
             <button
+              data-ui="files.entry"
               type="button"
               aria-expanded={isDir ? expanded : undefined}
               aria-current={current ? 'true' : undefined}
@@ -271,6 +276,7 @@ export function FilesPanel({ folder }: { folder: string }) {
           <div className="mono truncate text-[12px] text-muted selectable">{homeShort(folder)}</div>
         </div>
         <button
+          data-ui="files.hidden"
           type="button"
           aria-pressed={hidden}
           aria-label={t.files.hidden}
@@ -281,6 +287,7 @@ export function FilesPanel({ folder }: { folder: string }) {
           {hidden ? <Eye size={15} aria-hidden /> : <EyeOff size={15} aria-hidden />}
         </button>
         <button
+          data-ui="files.upload"
           type="button"
           aria-label={t.files.upload}
           title={t.files.upload}
@@ -291,6 +298,7 @@ export function FilesPanel({ folder }: { folder: string }) {
           <Upload size={15} aria-hidden />
         </button>
         <button
+          data-ui="files.refresh"
           type="button"
           aria-label={t.files.refresh}
           title={t.files.refresh}

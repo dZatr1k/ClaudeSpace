@@ -110,6 +110,7 @@ function Panel({ initial }: { initial: string }) {
       <div ref={list} className="mt-2 min-h-0 flex-1 overflow-y-auto">
         {st.hits.map((h, i) => (
           <div
+            data-ui="chatSearch.hit"
             key={h.chatId}
             data-idx={i}
             data-testid={`search-hit-${h.chatId}`}
@@ -127,6 +128,7 @@ function Panel({ initial }: { initial: string }) {
                 {h.archived ? ` · ${t.search.archived}` : ''} · {t.search.matches(h.count)}
               </span>
               <Button
+                data-ui="chatSearch.continue"
                 small
                 className={i === sel ? '' : 'invisible group-hover:visible'}
                 onClick={(e) => {

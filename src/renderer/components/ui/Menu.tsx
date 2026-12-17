@@ -7,6 +7,8 @@ import { t } from '../../i18n/ru';
 
 export interface MenuItem {
   label: string;
+  /** usage stats id (BACKLOG 26), a literal: `menu.<menu>.<item>` */
+  uiId: string;
   icon?: ReactNode;
   /** the chosen one of several (the current account): a check after the label */
   checked?: boolean;
@@ -47,6 +49,7 @@ function Items({
             key={i}
             className={`${itemCls} ${it.danger ? 'text-st-error' : ''}`}
             disabled={it.disabled}
+            data-ui={it.uiId}
             onSelect={() => it.run()}
           >
             <span className={`flex w-4 shrink-0 justify-center ${it.danger ? '' : 'text-muted'}`} aria-hidden>
@@ -79,7 +82,7 @@ export function ContextMenu({
     <CM.Root>
       <CM.Trigger asChild>{children}</CM.Trigger>
       <CM.Portal>
-        <CM.Content className={contentCls} onCloseAutoFocus={keepDialogFocus}>
+        <CM.Content data-ui-area="menu" className={contentCls} onCloseAutoFocus={keepDialogFocus}>
           <Items items={list()} Item={CM.Item} Sep={CM.Separator} />
         </CM.Content>
       </CM.Portal>
@@ -100,7 +103,13 @@ export function DropdownMenu({
     <DM.Root modal={false}>
       <DM.Trigger asChild>{trigger}</DM.Trigger>
       <DM.Portal>
-        <DM.Content className={contentCls} align={align} sideOffset={4} onCloseAutoFocus={keepDialogFocus}>
+        <DM.Content
+          data-ui-area="menu"
+          className={contentCls}
+          align={align}
+          sideOffset={4}
+          onCloseAutoFocus={keepDialogFocus}
+        >
           <Items items={items} Item={DM.Item} Sep={DM.Separator} />
         </DM.Content>
       </DM.Portal>

@@ -13,6 +13,8 @@ import type { IPC_CHANNEL_NAMES } from './channels';
 /** largest file the Files panel uploads in one go (it travels through IPC in memory) */
 export const FILE_UPLOAD_MAX = 100 * 1024 * 1024;
 import { IPC_EVENT_NAMES } from './channels';
+import { UI_ID_MAX, UI_SOURCES } from './uiStats';
+import type { UiSource } from './uiStats';
 
 export const termOpenSchema = z
   .object({
@@ -114,6 +116,10 @@ export const ipcSchemas = {
   'update.state': z.undefined(),
   'update.check': z.undefined(),
   'update.install': z.undefined(),
+  // UI usage stats (BACKLOG 26): ids only, main checks the format again (uiStats.ts)
+  'stats.hit': z.object({ id: z.string().max(UI_ID_MAX), source: z.enum(UI_SOURCES) }).strict(),
+  'stats.known': z.object({ ids: z.array(z.string().max(UI_ID_MAX)).max(5000) }).strict(),
+  'stats.reset': z.undefined(),
 } as const;
 
 export type IpcChannel = keyof typeof ipcSchemas;
@@ -137,6 +143,8 @@ export interface AppInfo {
   agentHash: string;
   protocol: number;
   userData: string;
+  /** this build counts UI usage when the setting is on (packaged app, or CLAUDESPACE_UI_STATS=1) */
+  uiStats: boolean;
 }
 
 export interface SshHostsInfo {
@@ -236,6 +244,9 @@ export interface IpcContract {
   'update.state': { args: undefined; result: UpdateState };
   'update.check': { args: undefined; result: UpdateState };
   'update.install': { args: undefined; result: { ok: boolean } };
+  'stats.hit': { args: { id: string; source: UiSource }; result: void };
+  'stats.known': { args: { ids: string[] }; result: void };
+  'stats.reset': { args: undefined; result: void };
 }
 
 export type PortOpenResult =

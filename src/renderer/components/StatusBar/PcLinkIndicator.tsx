@@ -57,6 +57,7 @@ export function PcLinkIndicator({ className }: { className: string }) {
   const online = s.tunnel !== 'waiting';
   const items: MenuEntry[] = [
     ...s.mounts.map((m): MenuEntry => ({
+      uiId: 'menu.pclink.mountToggle',
       label: m.mounted
         ? m.owned
           ? t.pclink.unmount(m.label)
@@ -71,12 +72,14 @@ export function PcLinkIndicator({ className }: { className: string }) {
     })),
     ...(s.mounts.length ? (['sep'] as MenuEntry[]) : []),
     {
+      uiId: 'menu.pclink.reconnect',
       label: t.pclink.reconnect,
       icon: <RefreshCw size={13} />,
       disabled: !online || s.tunnel === 'off',
       run: () => void invoke('pclink.reconnect'),
     },
     {
+      uiId: 'menu.pclink.settings',
       label: t.pclink.settings,
       icon: <Cog size={13} />,
       run: () => useUi.getState().set({ settingsOpen: 'pclink' }),
@@ -86,7 +89,12 @@ export function PcLinkIndicator({ className }: { className: string }) {
     <DropdownMenu
       items={items}
       trigger={
-        <button className={`${className} ${tone(s)}`} title={tip(s)} data-testid="status-pclink">
+        <button
+          data-ui="status.pclink"
+          className={`${className} ${tone(s)}`}
+          title={tip(s)}
+          data-testid="status-pclink"
+        >
           <Monitor size={13} aria-hidden />
           {pcLinkText(s)}
         </button>

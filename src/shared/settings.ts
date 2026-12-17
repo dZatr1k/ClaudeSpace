@@ -104,6 +104,8 @@ export const settingsSchema = z.object({
     })
     .prefault({}),
   /** sudo password prompts from the VM shown in the app (BACKLOG 11); needs SUDO_ASKPASS=<the app's askpass.py> */
+  /** UI usage stats on this PC (BACKLOG 26): userData/ui-stats.json, never sent anywhere */
+  uiStats: z.object({ enabled: z.boolean().default(true) }).prefault({}),
   askpass: z
     .object({
       /** answer prompts of the app's askpass script; off = the script falls back to the GTK prompt on the VM */

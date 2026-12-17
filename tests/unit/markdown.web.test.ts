@@ -20,7 +20,9 @@ describe('Markdown (GFM)', () => {
     expect(out).toContain('<del>old</del>');
     expect(out).toContain('class="contains-task-list"');
     expect(out).toMatch(/<input type="checkbox" disabled="" checked=""\/> done/);
-    expect(out).toContain('<a href="https://example.com/docs">https://example.com/docs</a>');
+    expect(out).toContain(
+      '<a data-ui="markdown.link" href="https://example.com/docs">https://example.com/docs</a>',
+    );
   });
 
   it('labels footnotes in Russian', () => {

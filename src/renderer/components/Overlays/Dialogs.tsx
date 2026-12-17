@@ -29,8 +29,11 @@ function Confirm({ d }: { d: Extract<Dialog, { kind: 'confirm' }> }) {
       width={460}
       footer={
         <>
-          <Button onClick={close}>{t.actions.cancel}</Button>
+          <Button data-ui="dialog.confirm.cancel" onClick={close}>
+            {t.actions.cancel}
+          </Button>
           <Button
+            data-ui="dialog.confirm.ok"
             variant="danger"
             autoFocus
             onClick={() => {
@@ -68,8 +71,10 @@ function Prompt({ d }: { d: Extract<Dialog, { kind: 'prompt' }> }) {
       width={460}
       footer={
         <>
-          <Button onClick={close}>{t.actions.cancel}</Button>
-          <Button variant="primary" onClick={submit}>
+          <Button data-ui="dialog.prompt.cancel" onClick={close}>
+            {t.actions.cancel}
+          </Button>
+          <Button data-ui="dialog.prompt.ok" variant="primary" onClick={submit}>
             {d.confirm}
           </Button>
         </>
@@ -151,6 +156,7 @@ function NewChat() {
             )}
             {list.map((d, i) => (
               <button
+                data-ui="dialog.newChat.folder"
                 key={d}
                 className={`mono flex h-8 w-full items-center rounded-[4px] px-2 text-left text-[12px] ${i === idx ? 'bg-selected text-fg' : 'hover:bg-hover'}`}
                 onMouseEnter={() => setIdx(i)}
@@ -160,6 +166,7 @@ function NewChat() {
               </button>
             ))}
             <button
+              data-ui="dialog.newChat.otherFolder"
               className={`flex h-8 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[13px] font-medium text-accent-text ${idx === list.length ? 'bg-selected' : 'hover:bg-hover'}`}
               onClick={() => setOther((home ?? '~') + '/projects/')}
             >
@@ -185,6 +192,7 @@ function NewChat() {
             <div className="flex items-center gap-2 text-[13px]">
               <span>{t.dialogs.folderMissing(shortPath(missing, home))}</span>
               <Button
+                data-ui="dialog.newChat.createMissing"
                 small
                 variant="primary"
                 onClick={async () => {
@@ -197,8 +205,10 @@ function NewChat() {
             </div>
           )}
           <div className="flex justify-end gap-2 pt-2">
-            <Button onClick={() => setOther(null)}>{t.actions.cancel}</Button>
-            <Button variant="primary" onClick={() => void submitOther()}>
+            <Button data-ui="dialog.newChat.otherCancel" onClick={() => setOther(null)}>
+              {t.actions.cancel}
+            </Button>
+            <Button data-ui="dialog.newChat.otherStart" variant="primary" onClick={() => void submitOther()}>
               {t.actions.newChat}
             </Button>
           </div>
@@ -226,8 +236,10 @@ function CreateProject() {
       title={t.dialogs.createProject}
       footer={
         <>
-          <Button onClick={close}>{t.actions.cancel}</Button>
-          <Button variant="primary" onClick={() => void submit()}>
+          <Button data-ui="dialog.createProject.cancel" onClick={close}>
+            {t.actions.cancel}
+          </Button>
+          <Button data-ui="dialog.createProject.create" variant="primary" onClick={() => void submit()}>
             {t.actions.create}
           </Button>
         </>
@@ -247,6 +259,7 @@ function CreateProject() {
         />
         <label className="flex items-center gap-2 text-[13px]">
           <input
+            data-ui="dialog.createProject.gitInit"
             type="checkbox"
             checked={git}
             onChange={(e) => setGit(e.target.checked)}
@@ -323,10 +336,15 @@ function MoveProject({ from }: { from: string }) {
       width={560}
       footer={
         <>
-          <Button onClick={close} disabled={running}>
+          <Button data-ui="dialog.moveProject.cancel" onClick={close} disabled={running}>
             {t.actions.cancel}
           </Button>
-          <Button variant="primary" disabled={!can} onClick={() => void submit()}>
+          <Button
+            data-ui="dialog.moveProject.move"
+            variant="primary"
+            disabled={!can}
+            onClick={() => void submit()}
+          >
             {running ? t.dialogs.moveRunning : rename ? t.dialogs.moveRename : t.dialogs.moveMove}
           </Button>
         </>
@@ -415,8 +433,15 @@ function NewTask({ repo }: { repo: string }) {
       width={520}
       footer={
         <>
-          <Button onClick={close}>{t.actions.cancel}</Button>
-          <Button variant="primary" disabled={!branch || busy} onClick={() => void submit()}>
+          <Button data-ui="dialog.newTask.cancel" onClick={close}>
+            {t.actions.cancel}
+          </Button>
+          <Button
+            data-ui="dialog.newTask.create"
+            variant="primary"
+            disabled={!branch || busy}
+            onClick={() => void submit()}
+          >
             {busy ? t.worktrees.creating : t.actions.create}
           </Button>
         </>
@@ -463,6 +488,7 @@ function NewTask({ repo }: { repo: string }) {
         />
         <label className="flex items-center gap-2 text-[13px]">
           <input
+            data-ui="dialog.newTask.startClaude"
             type="checkbox"
             checked={start}
             onChange={(e) => setStart(e.target.checked)}
@@ -500,8 +526,11 @@ function Clone() {
       title={t.dialogs.cloneTitle}
       footer={
         <>
-          <Button onClick={close}>{t.actions.cancel}</Button>
+          <Button data-ui="dialog.clone.cancel" onClick={close}>
+            {t.actions.cancel}
+          </Button>
           <Button
+            data-ui="dialog.clone.start"
             variant="primary"
             disabled={!ok}
             onClick={() => {
@@ -553,8 +582,11 @@ function Paste({ d }: { d: Extract<Dialog, { kind: 'paste' }> }) {
       width={560}
       footer={
         <>
-          <Button onClick={close}>{t.actions.cancel}</Button>
+          <Button data-ui="dialog.paste.cancel" onClick={close}>
+            {t.actions.cancel}
+          </Button>
           <Button
+            data-ui="dialog.paste.ok"
             variant="primary"
             autoFocus
             onClick={() => {
@@ -592,7 +624,7 @@ export function Dialogs() {
           title={d.title}
           width={460}
           footer={
-            <Button variant="primary" autoFocus onClick={close}>
+            <Button data-ui="dialog.info.ok" variant="primary" autoFocus onClick={close}>
               {t.actions.ok}
             </Button>
           }
@@ -638,6 +670,7 @@ function ToastItem({ toast }: { toast: Toast }) {
       <div className="min-w-0 flex-1 selectable">{toast.text}</div>
       {toast.action && (
         <button
+          data-ui="toast.action"
           className="shrink-0 rounded-[4px] px-1 font-semibold text-accent-text hover:underline"
           onClick={() => {
             toast.action?.run();
@@ -648,6 +681,7 @@ function ToastItem({ toast }: { toast: Toast }) {
         </button>
       )}
       <button
+        data-ui="toast.close"
         aria-label={t.actions.close}
         className="shrink-0 rounded-[4px] p-0.5 text-muted hover:bg-hover hover:text-fg"
         onClick={() => useUi.getState().dismissToast(toast.id)}

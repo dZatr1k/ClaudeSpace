@@ -32,6 +32,7 @@ export function UpdateNotice() {
         <div className="mt-0.5 text-[12px] leading-snug text-muted">{t.update.laterHint}</div>
         <div className="mt-3 flex gap-2">
           <Button
+            data-ui="update.restart"
             small
             variant="primary"
             disabled={busy}
@@ -42,7 +43,7 @@ export function UpdateNotice() {
           >
             {t.update.restart}
           </Button>
-          <Button small onClick={() => useUpdate.getState().dismiss(st.version ?? '')}>
+          <Button data-ui="update.later" small onClick={() => useUpdate.getState().dismiss(st.version ?? '')}>
             {t.update.later}
           </Button>
         </div>

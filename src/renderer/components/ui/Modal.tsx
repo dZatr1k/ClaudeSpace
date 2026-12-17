@@ -28,6 +28,7 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="anim-fade fixed inset-0 z-40 bg-[var(--scrim)]" />
         <Dialog.Content
+          data-ui-area="dialog"
           className={`anim-rise fixed left-1/2 top-[11%] z-50 flex max-h-[78vh] max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col overflow-hidden rounded-[10px] border border-line-strong bg-elevated shadow-modal ${className}`}
           style={{ width }}
           aria-describedby={undefined}

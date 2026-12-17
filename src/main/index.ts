@@ -35,6 +35,7 @@ import { APP_ID } from '../shared/app';
 import { launchRdp, launchVsCode, loadSound } from './launch';
 import { defaultConfigPath, listHosts, readConfig, resolveHost } from './ssh/config';
 import { methodSchemas } from '../shared/protocol';
+import { UiStats } from './uiStats';
 
 if (process.env.CLAUDESPACE_USER_DATA) app.setPath('userData', process.env.CLAUDESPACE_USER_DATA);
 const dev = !app.isPackaged;
@@ -59,6 +60,16 @@ initLog(join(userData, 'logs'));
 const store = new Store(userData);
 const cache = new DataCache();
 cache.load(store.snapshot());
+
+// UI usage stats (BACKLOG 26): the installed app only, so dev runs and e2e (fake userData) do not count
+const uiStatsBuild = app.isPackaged || process.env.CLAUDESPACE_UI_STATS === '1';
+const uiStats = new UiStats({
+  file: join(userData, 'ui-stats.json'),
+  appVersion: app.getVersion(),
+  enabled: () => uiStatsBuild && store.settings.uiStats.enabled,
+  log: (s) => log(s),
+});
+uiStats.start();
 
 let win: BrowserWindow | null = null;
 let tray: AppTray | null = null;
@@ -370,7 +381,11 @@ const handlers: Handlers = {
     agentHash: manifestInfo.hash,
     protocol: PROTOCOL,
     userData,
+    uiStats: uiStatsBuild,
   }),
+  'stats.hit': ({ id, source }) => uiStats.hit(id, source),
+  'stats.known': ({ ids }) => uiStats.known(ids),
+  'stats.reset': () => uiStats.reset(),
   'app.splash': ({ on }) => {
     splashOn = on;
     if (win) setOverlayTheme(win, effectiveDark(), on);
@@ -464,6 +479,7 @@ async function cleanupForQuit(): Promise<void> {
   quitting = true;
   saveBounds();
   store.flush();
+  uiStats.stop();
   updater.dispose();
   try {
     await disconnectAll();

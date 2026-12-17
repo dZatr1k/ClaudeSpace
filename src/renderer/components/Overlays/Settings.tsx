@@ -18,6 +18,7 @@ import { formatClock } from '../../lib/format';
 import { restartAndUpdate } from './UpdateNotice';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
+import { resetUiStats } from '../../lib/uiStats';
 
 async function patch(p: SettingsPatch) {
   const next = await invoke('settings.set', p);
@@ -141,17 +142,21 @@ function Num({
   );
 }
 
+/** ui: usage stats id (BACKLOG 26) */
 function Toggle({
+  ui,
   checked,
   onChange,
   disabled,
 }: {
+  ui: string;
   checked: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
 }) {
   return (
     <input
+      data-ui={ui}
       type="checkbox"
       className="mt-1 h-4 w-4 accent-[var(--accent)]"
       checked={checked}
@@ -162,10 +167,12 @@ function Toggle({
 }
 
 function Choice<T extends string>({
+  ui,
   value,
   options,
   onChange,
 }: {
+  ui: string;
   value: T;
   options: { v: T; label: string }[];
   onChange: (v: T) => void;
@@ -174,6 +181,7 @@ function Choice<T extends string>({
     <div className="inline-flex rounded-[6px] border border-line bg-base p-0.5" role="radiogroup">
       {options.map((o) => (
         <button
+          data-ui={ui}
           key={o.v}
           type="button"
           role="radio"
@@ -206,6 +214,7 @@ function ThemeCard({
   );
   return (
     <button
+      data-ui="settings.appearance.theme"
       type="button"
       role="radio"
       aria-checked={active}
@@ -232,6 +241,7 @@ function ConnectionSection({ s }: { s: S }) {
     <>
       <Row label={t.settings.mode} hint={t.settings.hints.mode}>
         <Choice
+          ui="settings.connection.mode"
           value={s.connection.mode}
           options={[
             { v: 'ssh', label: t.settings.modeSsh },
@@ -338,13 +348,25 @@ function NotificationsSection({ s }: { s: S }) {
   return (
     <>
       <Row label={t.settings.notifySystem} hint={t.settings.hints.notifySystem}>
-        <Toggle checked={n.system} onChange={(v) => void patch({ notifications: { system: v } })} />
+        <Toggle
+          ui="settings.notify.system"
+          checked={n.system}
+          onChange={(v) => void patch({ notifications: { system: v } })}
+        />
       </Row>
       <Row label={t.settings.notifyToast} hint={t.settings.hints.notifyToast}>
-        <Toggle checked={n.toast} onChange={(v) => void patch({ notifications: { toast: v } })} />
+        <Toggle
+          ui="settings.notify.toast"
+          checked={n.toast}
+          onChange={(v) => void patch({ notifications: { toast: v } })}
+        />
       </Row>
       <Row label={t.settings.notifySound} hint={t.settings.hints.notifySound}>
-        <Toggle checked={n.sound} onChange={(v) => void patch({ notifications: { sound: v } })} />
+        <Toggle
+          ui="settings.notify.sound"
+          checked={n.sound}
+          onChange={(v) => void patch({ notifications: { sound: v } })}
+        />
       </Row>
       <Row label={t.settings.notifyVolume} hint={t.settings.hints.notifyVolume}>
         <span className="flex items-center gap-2">
@@ -363,6 +385,7 @@ function NotificationsSection({ s }: { s: S }) {
           />
           <span className="tnum w-10 text-[12px] text-muted">{Math.round(vol * 100)}%</span>
           <Button
+            data-ui="settings.notify.test"
             small
             onClick={() => {
               // test both parts: the toast (if enabled) and the sound (file or chime)
@@ -394,6 +417,7 @@ function NotificationsSection({ s }: { s: S }) {
             onCommit={(v) => void patch({ notifications: { soundFile: v } })}
           />
           <Button
+            data-ui="settings.notify.soundPick"
             small
             disabled={!n.sound}
             onClick={() =>
@@ -404,6 +428,7 @@ function NotificationsSection({ s }: { s: S }) {
           </Button>
           {n.soundFile && (
             <Button
+              data-ui="settings.notify.soundDefault"
               small
               disabled={!n.sound}
               onClick={() => void patch({ notifications: { soundFile: '' } })}
@@ -414,10 +439,15 @@ function NotificationsSection({ s }: { s: S }) {
         </span>
       </Row>
       <Row label={t.ports.notifyNew} hint={t.settings.hints.portsNew}>
-        <Toggle checked={s.ports.notifyNew} onChange={(v) => void patch({ ports: { notifyNew: v } })} />
+        <Toggle
+          ui="settings.ports.notifyNew"
+          checked={s.ports.notifyNew}
+          onChange={(v) => void patch({ ports: { notifyNew: v } })}
+        />
       </Row>
       <Row label={t.settings.notifyOnlyBackground} hint={t.settings.hints.onlyBackground}>
         <Toggle
+          ui="settings.notify.onlyBackground"
           checked={n.onlyBackground}
           onChange={(v) => void patch({ notifications: { onlyBackground: v } })}
         />
@@ -441,7 +471,7 @@ function PcLinkSection({ s }: { s: S }) {
         <span className="flex items-center gap-2 pt-1">
           <span>{pcLinkText(st)}</span>
           {st.tunnel !== 'local' && st.tunnel !== 'waiting' && st.tunnel !== 'off' && (
-            <Button small onClick={() => void invoke('pclink.reconnect')}>
+            <Button data-ui="settings.pclink.reconnect" small onClick={() => void invoke('pclink.reconnect')}>
               {t.pclink.reconnect}
             </Button>
           )}
@@ -453,13 +483,18 @@ function PcLinkSection({ s }: { s: S }) {
       </Row>
       <Row label={t.pclink.tunnel} hint={t.pclink.tunnelHint}>
         <Toggle
+          ui="settings.pclink.tunnel"
           checked={p.tunnel}
           disabled={s.connection.mode !== 'ssh'}
           onChange={(v) => void patch({ pcLink: { tunnel: v } })}
         />
       </Row>
       <Row label={t.pclink.autoMount} hint={t.pclink.autoMountHint}>
-        <Toggle checked={p.autoMount} onChange={(v) => void patch({ pcLink: { autoMount: v } })} />
+        <Toggle
+          ui="settings.pclink.autoMount"
+          checked={p.autoMount}
+          onChange={(v) => void patch({ pcLink: { autoMount: v } })}
+        />
       </Row>
       <Row label={t.pclink.mounts} hint={t.pclink.mountsHint}>
         <div className="flex flex-col gap-1">
@@ -469,6 +504,7 @@ function PcLinkSection({ s }: { s: S }) {
                 {m.src} → {m.dst}
               </span>
               <Button
+                data-ui="settings.pclink.mountRemove"
                 small
                 onClick={() => void patch({ pcLink: { mounts: p.mounts.filter((_, j) => j !== i) } })}
               >
@@ -493,6 +529,7 @@ function PcLinkSection({ s }: { s: S }) {
               onChange={(e) => setDst(e.target.value)}
             />
             <Button
+              data-ui="settings.pclink.mountAdd"
               small
               disabled={!valid || p.mounts.length >= 8}
               title={valid ? undefined : t.pclink.badMount}
@@ -523,7 +560,11 @@ function StartupTray({ s }: { s: S }) {
   return (
     <>
       <Row label={t.settings.closeToTray} hint={t.settings.closeToTrayHint}>
-        <Toggle checked={s.tray.closeToTray} onChange={(v) => void patch({ tray: { closeToTray: v } })} />
+        <Toggle
+          ui="settings.startup.closeToTray"
+          checked={s.tray.closeToTray}
+          onChange={(v) => void patch({ tray: { closeToTray: v } })}
+        />
       </Row>
       <Row
         label={t.settings.autostart}
@@ -531,6 +572,7 @@ function StartupTray({ s }: { s: S }) {
         note={autostartOk ? undefined : autostartHint}
       >
         <Toggle
+          ui="settings.startup.autostart"
           checked={s.startup.autostart}
           disabled={!autostartOk}
           onChange={(v) => void patch({ startup: { autostart: v } })}
@@ -538,6 +580,7 @@ function StartupTray({ s }: { s: S }) {
       </Row>
       <Row label={t.settings.startHidden} hint={t.settings.hints.startHidden}>
         <Toggle
+          ui="settings.startup.startHidden"
           checked={s.startup.startHidden}
           disabled={!autostartOk || !s.startup.autostart}
           onChange={(v) => void patch({ startup: { startHidden: v } })}
@@ -552,7 +595,11 @@ function SudoSection({ s }: { s: S }) {
   return (
     <>
       <Row label={t.askpass.enabled} hint={t.askpass.enabledHint}>
-        <Toggle checked={s.askpass.enabled} onChange={(v) => void patch({ askpass: { enabled: v } })} />
+        <Toggle
+          ui="settings.sudo.enabled"
+          checked={s.askpass.enabled}
+          onChange={(v) => void patch({ askpass: { enabled: v } })}
+        />
       </Row>
       <Row label={t.askpass.envLine} hint={t.askpass.envHint}>
         <span className="flex items-center gap-2">
@@ -560,6 +607,7 @@ function SudoSection({ s }: { s: S }) {
             {ASKPASS_ENV_LINE}
           </code>
           <Button
+            data-ui="settings.sudo.copyEnvLine"
             small
             onClick={() => {
               void invoke('clipboard.write', { text: ASKPASS_ENV_LINE });
@@ -585,12 +633,17 @@ function UpdatesRows({ s }: { s: S }) {
         <div className="flex flex-wrap items-center gap-2 pt-0.5" data-update-status={st.status}>
           <span className={st.status === 'error' ? 'text-st-error' : ''}>{updateStatusText(st)}</span>
           {!off && st.status !== 'ready' && (
-            <Button small disabled={busy} onClick={() => void invoke('update.check')}>
+            <Button
+              data-ui="settings.about.updateCheck"
+              small
+              disabled={busy}
+              onClick={() => void invoke('update.check')}
+            >
               {t.update.check}
             </Button>
           )}
           {st.status === 'ready' && (
-            <Button small variant="primary" onClick={restartAndUpdate}>
+            <Button data-ui="settings.about.updateRestart" small variant="primary" onClick={restartAndUpdate}>
               {t.update.restart}
             </Button>
           )}
@@ -601,12 +654,49 @@ function UpdatesRows({ s }: { s: S }) {
       </Row>
       <Row label={t.update.auto} hint={t.update.autoHint}>
         <Toggle
+          ui="settings.about.updateAuto"
           checked={s.updates.auto}
           disabled={off}
           onChange={(v) => void patch({ updates: { auto: v } })}
         />
       </Row>
     </>
+  );
+}
+
+/** UI usage stats on this PC (BACKLOG 26) */
+function UiStatsRow({ s }: { s: S }) {
+  const info = useUi((u) => u.appInfo);
+  const reset = () =>
+    useUi.getState().set({
+      dialog: {
+        kind: 'confirm',
+        title: t.settings.uiStatsResetTitle,
+        body: t.settings.uiStatsResetBody,
+        confirm: t.settings.uiStatsResetConfirm,
+        onConfirm: () =>
+          void resetUiStats().then(() => useUi.getState().toast(t.settings.uiStatsResetDone, 'success')),
+      },
+    });
+  return (
+    <Row
+      label={t.settings.uiStats}
+      hint={t.settings.uiStatsHint}
+      note={
+        info && !info.uiStats ? `${t.settings.uiStatsNote} ${t.settings.uiStatsDev}` : t.settings.uiStatsNote
+      }
+    >
+      <span className="flex items-start gap-3">
+        <Toggle
+          ui="settings.about.uiStats"
+          checked={s.uiStats.enabled}
+          onChange={(v) => void patch({ uiStats: { enabled: v } })}
+        />
+        <Button data-ui="settings.about.uiStatsReset" small variant="danger-soft" onClick={reset}>
+          {t.settings.uiStatsReset}
+        </Button>
+      </span>
+    </Row>
   );
 }
 
@@ -629,8 +719,9 @@ function AboutSection({ s }: { s: S }) {
       <Row label={t.settings.userData}>
         <span className="selectable font-mono text-[12px]">{info?.userData}</span>
       </Row>
+      <UiStatsRow s={s} />
       <Row label={t.settings.logs}>
-        <Button small onClick={() => void invoke('conn.log').then(setLog)}>
+        <Button data-ui="settings.about.showLog" small onClick={() => void invoke('conn.log').then(setLog)}>
           {t.actions.show}
         </Button>
       </Row>
@@ -670,6 +761,7 @@ export function SettingsOverlay() {
           <nav className="flex w-40 shrink-0 flex-col gap-0.5 border-r border-line pr-3">
             {nav.map((x) => (
               <button
+                data-ui="settings.nav"
                 key={x.id}
                 aria-current={section === x.id ? 'page' : undefined}
                 className={`relative h-8 rounded-[6px] px-2.5 text-left text-[13px] transition-colors duration-100 ${section === x.id ? 'bg-selected font-semibold' : 'text-muted hover:bg-hover hover:text-fg'}`}
@@ -714,6 +806,7 @@ export function SettingsOverlay() {
                 </Row>
                 <Row label={t.settings.density} hint={t.settings.hints.density}>
                   <Choice
+                    ui="settings.appearance.density"
                     value={s.appearance.density}
                     options={[
                       { v: 'compact', label: t.settings.compact },
@@ -764,6 +857,7 @@ export function SettingsOverlay() {
                 <Row label={t.settings.cursor}>
                   <div className="flex items-center gap-3">
                     <Choice
+                      ui="settings.terminal.cursorStyle"
                       value={s.terminal.cursorStyle}
                       options={[
                         { v: 'block', label: t.settings.cursorBlock },
@@ -773,6 +867,7 @@ export function SettingsOverlay() {
                     />
                     <span className="flex items-center gap-1 text-[12px] text-muted">
                       <Toggle
+                        ui="settings.terminal.cursorBlink"
                         checked={s.terminal.cursorBlink}
                         onChange={(v) => void patch({ terminal: { cursorBlink: v } })}
                       />{' '}
@@ -782,6 +877,7 @@ export function SettingsOverlay() {
                 </Row>
                 <Row label={t.settings.renderer} hint={t.settings.hints.renderer}>
                   <Choice
+                    ui="settings.terminal.renderer"
                     value={s.terminal.renderer}
                     options={[
                       { v: 'dom', label: t.settings.rendererDom },
@@ -792,6 +888,7 @@ export function SettingsOverlay() {
                 </Row>
                 <Row label={t.settings.hideTmuxStatus} hint={t.settings.hideTmuxStatusHint}>
                   <Toggle
+                    ui="settings.terminal.hideTmuxStatus"
                     checked={s.terminal.hideTmuxStatus}
                     onChange={(v) => void patch({ terminal: { hideTmuxStatus: v } })}
                   />
@@ -807,18 +904,21 @@ export function SettingsOverlay() {
                 </Row>
                 <Row label={t.settings.ctrlC} hint={t.settings.hints.ctrlC}>
                   <Toggle
+                    ui="settings.terminal.ctrlC"
                     checked={s.terminal.ctrlCCopies}
                     onChange={(v) => void patch({ terminal: { ctrlCCopies: v } })}
                   />
                 </Row>
                 <Row label={t.settings.ctrlV} hint={t.settings.hints.ctrlV}>
                   <Toggle
+                    ui="settings.terminal.ctrlV"
                     checked={s.terminal.ctrlVPastes}
                     onChange={(v) => void patch({ terminal: { ctrlVPastes: v } })}
                   />
                 </Row>
                 <Row label={t.settings.warnPaste} hint={t.settings.hints.warnPaste}>
                   <Toggle
+                    ui="settings.terminal.warnPaste"
                     checked={s.terminal.warnMultilinePaste}
                     onChange={(v) => void patch({ terminal: { warnMultilinePaste: v } })}
                   />
@@ -830,6 +930,7 @@ export function SettingsOverlay() {
               <>
                 <Row label={t.settings.restoreTabs} hint={t.settings.hints.restoreTabs}>
                   <Toggle
+                    ui="settings.startup.restoreTabs"
                     checked={s.startup.restoreTabs}
                     onChange={(v) => void patch({ startup: { restoreTabs: v } })}
                   />

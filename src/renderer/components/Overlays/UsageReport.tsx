@@ -201,7 +201,13 @@ function LimitsSection() {
         {plan && <span className="text-[12px] text-muted">{plan}</span>}
         <span className="flex-1" />
         {limits?.at && <span className="text-[12px] text-faint">{L().at(formatStamp(limits.at, now))}</span>}
-        <Button small onClick={() => void load(0)} disabled={busy || !online} title={L().refresh}>
+        <Button
+          data-ui="usage.limits.refresh"
+          small
+          onClick={() => void load(0)}
+          disabled={busy || !online}
+          title={L().refresh}
+        >
           <RefreshCw size={12} className={busy ? 'anim-spin' : ''} aria-hidden />
           {t.system.refresh}
         </Button>
@@ -437,6 +443,7 @@ function CcusageReport() {
       >
         {([7, 14, 30] as const).map((p) => (
           <button
+            data-ui="usage.period"
             key={p}
             type="button"
             aria-pressed={period === p}
@@ -449,7 +456,7 @@ function CcusageReport() {
       </div>
       <span className="flex-1" />
       {r && <span className="text-[12px] text-faint">{t.system.updated(hhmm(r.at))}</span>}
-      <Button small onClick={() => void load(period, 0)} disabled={busy || !online}>
+      <Button data-ui="usage.refresh" small onClick={() => void load(period, 0)} disabled={busy || !online}>
         <RefreshCw size={12} className={busy ? 'anim-spin' : ''} aria-hidden />
         {t.system.refresh}
       </Button>

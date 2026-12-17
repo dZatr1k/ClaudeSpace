@@ -73,13 +73,24 @@ function AccountRow({ a, busy }: { a: Account; busy: boolean }) {
   const lim = limitsLine(limits, now);
   const plan = planLabel(a.plan, limits?.tier ?? null);
   const menu = [
-    { label: T().login, icon: <LogIn size={14} />, run: () => A.openAccountLogin(a.id) },
-    { label: T().edit, icon: <Pencil size={14} />, run: () => A.editAccount(a) },
+    {
+      uiId: 'menu.account.login',
+      label: T().login,
+      icon: <LogIn size={14} />,
+      run: () => A.openAccountLogin(a.id),
+    },
+    { uiId: 'menu.account.edit', label: T().edit, icon: <Pencil size={14} />, run: () => A.editAccount(a) },
     ...(a.main
       ? []
       : [
           'sep' as const,
-          { label: T().remove, icon: <Trash2 size={14} />, danger: true, run: () => A.removeAccount(a) },
+          {
+            uiId: 'menu.account.remove',
+            label: T().remove,
+            icon: <Trash2 size={14} />,
+            danger: true,
+            run: () => A.removeAccount(a),
+          },
         ]),
   ];
   return (
@@ -123,13 +134,20 @@ function AccountRow({ a, busy }: { a: Account; busy: boolean }) {
         </div>
       </div>
       {note?.needsLogin ? (
-        <Button small variant="primary" onClick={() => A.openAccountLogin(a.id)} disabled={busy}>
+        <Button
+          data-ui="accounts.login"
+          small
+          variant="primary"
+          onClick={() => A.openAccountLogin(a.id)}
+          disabled={busy}
+        >
           <LogIn size={13} aria-hidden />
           {T().login}
         </Button>
       ) : (
         !a.current && (
           <Button
+            data-ui="accounts.makeCurrent"
             small
             onClick={() => void A.setCurrentAccount(a.id)}
             disabled={busy}
@@ -143,7 +161,7 @@ function AccountRow({ a, busy }: { a: Account; busy: boolean }) {
         align="end"
         items={menu}
         trigger={
-          <IconButton title={T().more(a.name)} disabled={busy}>
+          <IconButton data-ui="accounts.more" title={T().more(a.name)} disabled={busy}>
             <MoreHorizontal size={15} aria-hidden />
           </IconButton>
         }
@@ -176,11 +194,18 @@ export function AccountsPane() {
       <div className="mb-1 flex items-center gap-2">
         <h3 className="text-[13px] font-semibold">{T().title}</h3>
         <span className="flex-1" />
-        <Button small onClick={() => void load(true)} disabled={busy || !online} title={t.system.refresh}>
+        <Button
+          data-ui="accounts.refresh"
+          small
+          onClick={() => void load(true)}
+          disabled={busy || !online}
+          title={t.system.refresh}
+        >
           <RefreshCw size={12} className={busy ? 'anim-spin' : ''} aria-hidden />
           {t.system.refresh}
         </Button>
         <Button
+          data-ui="accounts.add"
           small
           variant="primary"
           onClick={() => useUi.getState().set({ dialog: { kind: 'addAccount' } })}
@@ -239,8 +264,15 @@ export function AddAccountDialog() {
       width={460}
       footer={
         <>
-          <Button onClick={closeDialog}>{t.actions.cancel}</Button>
-          <Button variant="primary" onClick={() => void submit()} disabled={!name.trim() || emailBad || busy}>
+          <Button data-ui="account.add.cancel" onClick={closeDialog}>
+            {t.actions.cancel}
+          </Button>
+          <Button
+            data-ui="account.add.submit"
+            variant="primary"
+            onClick={() => void submit()}
+            disabled={!name.trim() || emailBad || busy}
+          >
             {busy && <LoaderCircle size={13} className="anim-spin" aria-hidden />}
             {T().addAndLogin}
           </Button>
@@ -296,7 +328,7 @@ export function AddAccountDialog() {
             {err}
           </p>
         )}
-        <button type="submit" hidden />
+        <button data-ui="account.add.enter" type="submit" hidden />
       </form>
     </Modal>
   );
@@ -330,6 +362,7 @@ function ColorChoice({
     <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="cs-acc-color" onKeyDown={move}>
       {ACCOUNT_COLORS.map((c) => (
         <button
+          data-ui="account.color"
           key={c}
           type="button"
           role="radio"
@@ -384,8 +417,10 @@ export function EditAccountDialog({ id }: { id: string }) {
       width={460}
       footer={
         <>
-          <Button onClick={closeDialog}>{t.actions.cancel}</Button>
-          <Button variant="primary" onClick={() => void submit()} disabled={!ok}>
+          <Button data-ui="account.edit.cancel" onClick={closeDialog}>
+            {t.actions.cancel}
+          </Button>
+          <Button data-ui="account.edit.save" variant="primary" onClick={() => void submit()} disabled={!ok}>
             {busy && <LoaderCircle size={13} className="anim-spin" aria-hidden />}
             {T().save}
           </Button>
@@ -451,7 +486,7 @@ export function EditAccountDialog({ id }: { id: string }) {
             {err}
           </p>
         )}
-        <button type="submit" hidden />
+        <button data-ui="account.edit.enter" type="submit" hidden />
       </form>
     </Modal>
   );
@@ -475,6 +510,7 @@ export function AccountLoginDialog() {
       <>
         {done && !done.current && (
           <Button
+            data-ui="account.login.makeCurrent"
             onClick={() => {
               close();
               void A.setCurrentAccount(flow.account);
@@ -483,19 +519,23 @@ export function AccountLoginDialog() {
             {T().makeCurrent}
           </Button>
         )}
-        <Button variant="primary" autoFocus onClick={close}>
+        <Button data-ui="account.login.finish" variant="primary" autoFocus onClick={close}>
           {T().finish}
         </Button>
       </>
     ) : step === 'error' ? (
       <>
-        <Button onClick={close}>{t.actions.cancel}</Button>
-        <Button variant="primary" onClick={() => void startLogin(flow.account)}>
+        <Button data-ui="account.login.errorCancel" onClick={close}>
+          {t.actions.cancel}
+        </Button>
+        <Button data-ui="account.login.retry" variant="primary" onClick={() => void startLogin(flow.account)}>
           {T().retry}
         </Button>
       </>
     ) : (
-      <Button onClick={close}>{t.actions.cancel}</Button>
+      <Button data-ui="account.login.cancel" onClick={close}>
+        {t.actions.cancel}
+      </Button>
     );
 
   return (
@@ -531,19 +571,30 @@ export function AccountLoginDialog() {
               </p>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button small onClick={() => void openOnVm()} disabled={flow.vm.busy} title={T().onVmTip}>
+              <Button
+                data-ui="account.login.onVm"
+                small
+                onClick={() => void openOnVm()}
+                disabled={flow.vm.busy}
+                title={T().onVmTip}
+              >
                 <Monitor size={13} aria-hidden />
                 {flow.where === 'vm' && !flow.vm.error ? T().onVmAgain : T().onVm}
               </Button>
-              <Button small onClick={() => void openWindow()}>
+              <Button data-ui="account.login.reopen" small onClick={() => void openWindow()}>
                 <LogIn size={13} aria-hidden />
                 {T().reopen}
               </Button>
-              <Button small onClick={() => void invoke('launch.openExternal', { url })}>
+              <Button
+                data-ui="account.login.inBrowser"
+                small
+                onClick={() => void invoke('launch.openExternal', { url })}
+              >
                 <ExternalLink size={13} aria-hidden />
                 {T().inBrowser}
               </Button>
               <Button
+                data-ui="account.login.copyLink"
                 small
                 variant="ghost"
                 onClick={() => {
@@ -580,7 +631,12 @@ export function AccountLoginDialog() {
                     clearCodeError();
                   }}
                 />
-                <Button type="submit" variant="primary" disabled={!code.trim()}>
+                <Button
+                  data-ui="account.login.submitCode"
+                  type="submit"
+                  variant="primary"
+                  disabled={!code.trim()}
+                >
                   {T().submit}
                 </Button>
               </div>

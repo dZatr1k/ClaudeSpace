@@ -92,6 +92,7 @@ function ChatInfo({ chat }: { chat: Chat }) {
           k="id"
           v={
             <button
+              data-ui="right.chat.copyId"
               className="inline-flex items-center gap-1 text-muted hover:text-fg"
               onClick={() => A.copyText(c.id)}
               title={t.actions.copyId}
@@ -129,16 +130,16 @@ function ChatInfo({ chat }: { chat: Chat }) {
       </div>
       <div className="flex shrink-0 flex-wrap gap-2 border-t border-line px-4 py-3">
         {c.archived ? (
-          <Button variant="primary" onClick={() => void A.restoreChat(c)}>
+          <Button data-ui="right.chat.restore" variant="primary" onClick={() => void A.restoreChat(c)}>
             {t.actions.restore}
           </Button>
         ) : (
           <>
-            <Button variant="primary" onClick={() => void A.continueChat(c)}>
+            <Button data-ui="right.chat.continue" variant="primary" onClick={() => void A.continueChat(c)}>
               <MessageSquare size={14} aria-hidden />
               {c.open ? t.actions.goTo : t.actions.continue}
             </Button>
-            <Button onClick={() => void A.archiveChat(c)} disabled={!!c.open}>
+            <Button data-ui="right.chat.archive" onClick={() => void A.archiveChat(c)} disabled={!!c.open}>
               <Archive size={14} aria-hidden />
               {t.actions.archive}
             </Button>
@@ -147,7 +148,12 @@ function ChatInfo({ chat }: { chat: Chat }) {
         <DropdownMenu
           items={chatMenu(c)}
           trigger={
-            <Button variant="ghost" aria-label={t.actions.more} title={t.actions.more}>
+            <Button
+              data-ui="right.chat.menu"
+              variant="ghost"
+              aria-label={t.actions.more}
+              title={t.actions.more}
+            >
               <MoreHorizontal size={16} aria-hidden />
             </Button>
           }
@@ -192,6 +198,7 @@ function ProjectInfo({ project }: { project: Project }) {
             <div className="mt-1 flex items-center gap-1.5 text-[12px]">
               <StatusIcon status={claudeUi(project.liveStatus)} size={12} />
               <button
+                data-ui="right.project.goToSession"
                 className="hover:underline"
                 onClick={() => A.openSession(project.liveSession as string)}
               >
@@ -247,6 +254,7 @@ function ProjectInfo({ project }: { project: Project }) {
                 <div className="section-title mb-1">{t.info.projectChats}</div>
                 {pc.map((c) => (
                   <button
+                    data-ui="right.project.chat"
                     key={c.id}
                     className="-mx-1 flex w-[calc(100%+8px)] gap-2 rounded-[4px] px-1 py-0.5 text-left hover:bg-hover"
                     onDoubleClick={() => void A.continueChat(c)}
@@ -276,6 +284,7 @@ function ProjectInfo({ project }: { project: Project }) {
           className="basis-full"
         />
         <Button
+          data-ui="right.project.newChat"
           variant="primary"
           data-testid="project-new-chat"
           onClick={() => void A.newChat(project.path, chosen ?? undefined)}
@@ -283,15 +292,19 @@ function ProjectInfo({ project }: { project: Project }) {
           <Plus size={14} aria-hidden />
           {t.actions.newChat}
         </Button>
-        <Button onClick={() => A.openTemp('shell', project.path)}>
+        <Button data-ui="right.project.shell" onClick={() => A.openTemp('shell', project.path)}>
           <SquareTerminal size={14} aria-hidden />
           {t.actions.shell}
         </Button>
-        <Button onClick={() => A.openTemp('lazygit', project.path)} disabled={!project.git}>
+        <Button
+          data-ui="right.project.lazygit"
+          onClick={() => A.openTemp('lazygit', project.path)}
+          disabled={!project.git}
+        >
           <GitBranch size={14} aria-hidden />
           {t.actions.lazygit}
         </Button>
-        <Button onClick={() => A.openVsCode(project.path)}>
+        <Button data-ui="right.project.vscode" onClick={() => A.openVsCode(project.path)}>
           <Code size={14} aria-hidden />
           VS Code
         </Button>
@@ -373,6 +386,7 @@ function SessionInfo({ name }: { name: string }) {
             <>
               {chat ? (
                 <button
+                  data-ui="right.session.chatInList"
                   className="group block w-full text-left text-[15px] font-semibold leading-snug hover:text-accent-text"
                   title={t.info.inChatList}
                   onClick={() => A.showChatInList(chat.id)}
@@ -493,11 +507,12 @@ function SessionInfo({ name }: { name: string }) {
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap gap-2 border-t border-line px-4 py-3">
-        <Button variant="primary" small onClick={() => A.openSession(s.name)}>
+        <Button data-ui="right.session.goTo" variant="primary" small onClick={() => A.openSession(s.name)}>
           <SquareTerminal size={14} aria-hidden />
           {t.actions.goTo}
         </Button>
         <Button
+          data-ui="right.session.rename"
           small
           onClick={() => A.renameSession(s.name)}
           aria-label={t.actions.rename}
@@ -505,7 +520,12 @@ function SessionInfo({ name }: { name: string }) {
         >
           <Pencil size={13} aria-hidden />
         </Button>
-        <Button variant="danger-soft" small onClick={() => A.killSession(s.name)}>
+        <Button
+          data-ui="right.session.kill"
+          variant="danger-soft"
+          small
+          onClick={() => A.killSession(s.name)}
+        >
           <Trash2 size={14} aria-hidden />
           {t.actions.killSession}
         </Button>
@@ -549,10 +569,11 @@ export function RightPanel() {
     { id: 'ports', label: t.ports.tab },
   ];
   return (
-    <aside className="flex h-full min-h-0 flex-col bg-surface" data-right-panel>
+    <aside className="flex h-full min-h-0 flex-col bg-surface" data-right-panel data-ui-area="right">
       <div className="flex h-9 shrink-0 items-end gap-1 border-b border-line px-2" role="tablist">
         {tabs.map((x) => (
           <button
+            data-ui="right.tab"
             key={x.id}
             role="tab"
             aria-selected={rightTab === x.id}

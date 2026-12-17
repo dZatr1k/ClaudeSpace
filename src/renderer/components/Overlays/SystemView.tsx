@@ -90,7 +90,7 @@ function DoctorPane() {
           </div>
         ))}
       </div>
-      <Button small onClick={() => void load()} disabled={busy || !online}>
+      <Button data-ui="system.doctor.checkAgain" small onClick={() => void load()} disabled={busy || !online}>
         <RefreshCw size={12} className={busy ? 'anim-spin' : ''} aria-hidden />
         {t.system.checkAgain}
       </Button>
@@ -184,6 +184,7 @@ function ResourcesPane() {
         ))}
         {stale.length > 0 && (
           <Button
+            data-ui="system.resources.killMosh"
             small
             variant="danger"
             className="mt-2"
@@ -231,6 +232,7 @@ export function SystemView() {
         <nav className="flex w-36 shrink-0 flex-col gap-0.5 border-r border-line pr-3">
           {items.map((x) => (
             <button
+              data-ui="system.nav"
               key={x.id}
               aria-current={section === x.id ? 'page' : undefined}
               className={`flex h-8 items-center gap-2 rounded-[6px] px-2.5 text-left text-[13px] transition-colors duration-100 ${section === x.id ? 'bg-selected font-semibold' : 'text-muted hover:bg-hover hover:text-fg'}`}

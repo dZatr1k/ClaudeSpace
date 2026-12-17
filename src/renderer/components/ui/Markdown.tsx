@@ -18,6 +18,9 @@ const table: Components['table'] = ({ node: _node, ...props }) => (
   </div>
 );
 
+/** links count as one control in the usage stats (BACKLOG 26) */
+const a: Components['a'] = ({ node: _node, ...props }) => <a data-ui="markdown.link" {...props} />;
+
 /** YAML front matter (skills, memory notes) as a fenced yaml block. Left as markdown, its `---` lines turn into a
  * rule and a heading that run the fields together. The fence is longer than any backtick run inside. */
 export function frontMatterAsCode(text: string): string {
@@ -37,7 +40,7 @@ export function Markdown({ children, components }: { children: string; component
       unwrapDisallowed
       remarkPlugins={remarkPlugins}
       remarkRehypeOptions={remarkRehypeOptions}
-      components={{ table, ...components }}
+      components={{ table, a, ...components }}
     >
       {children}
     </ReactMarkdown>

@@ -23,6 +23,7 @@ import { Dialogs, Toasts } from './components/Overlays/Dialogs';
 import { AskpassDialog } from './components/Overlays/AskpassDialog';
 import { ChatSearch } from './components/Overlays/ChatSearch';
 import { UpdateNotice } from './components/Overlays/UpdateNotice';
+import { countCommand } from './lib/uiStats';
 
 function Splitter({ side, onDrag }: { side: 'left' | 'right'; onDrag: (dx: number) => void }) {
   const start = useRef<number | null>(null);
@@ -74,6 +75,7 @@ export function App() {
       if (cmd) {
         e.preventDefault();
         e.stopPropagation();
+        countCommand(cmd, 'hotkey');
         runAppCommand(cmd);
       }
     };
@@ -108,7 +110,7 @@ export function App() {
                 />
               </>
             )}
-            <main className="flex min-w-0 flex-1 flex-col">
+            <main data-ui-area="main" className="flex min-w-0 flex-1 flex-col">
               <div className="relative min-h-0 flex-1">
                 <TerminalStack />
                 {tabsCount === 0 && (
