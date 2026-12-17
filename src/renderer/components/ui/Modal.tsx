@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { t } from '../../i18n/ru';
 
 // Floating layer (DESIGN §5.5): radius 10, --shadow-modal, scrim without blur; opens with a short rise (§5.6),
-// closes instantly. Esc and the × close it (Radix).
+// closes instantly. Esc and the × close it (Radix). Focus goes to the element marked data-autofocus, else to the first
+// focusable one.
 export function Modal({
   open,
   onClose,
@@ -30,6 +31,14 @@ export function Modal({
           className={`anim-rise fixed left-1/2 top-[11%] z-50 flex max-h-[78vh] max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col overflow-hidden rounded-[10px] border border-line-strong bg-elevated shadow-modal ${className}`}
           style={{ width }}
           aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            // Radix focuses the first button (the ×); a field marked data-autofocus wins
+            const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-autofocus]');
+            if (el) {
+              e.preventDefault();
+              el.focus();
+            }
+          }}
         >
           <div className="flex h-12 shrink-0 items-center justify-between gap-3 pl-5 pr-3">
             <Dialog.Title className="min-w-0 truncate text-[15px] font-semibold">{title}</Dialog.Title>

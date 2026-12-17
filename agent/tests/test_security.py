@@ -171,6 +171,9 @@ class ValidationTest(unittest.TestCase):
         finally:
             os.unlink(link)
         self.assertEqual(self.err('create_project', {'path': '/tmp/cs-outside'}), 'not_allowed')
+        self.assertEqual(self.err('project_move', {'from': self.fh.alpha, 'to': '/tmp/cs-outside'}), 'not_allowed')
+        self.assertEqual(self.err('project_move', {'from': os.path.join(self.fh.home, '.ssh'), 'to': '~/x'}), 'not_found')
+        self.assertEqual(self.err('project_busy', {'path': os.path.join(self.fh.home, '.ssh')}), 'not_found')
 
     def test_session_names(self):
         for bad in ('a b', 'x;rm -rf ~', 'a:b', 'a.b', '', 'x' * 33, '$(id)'):

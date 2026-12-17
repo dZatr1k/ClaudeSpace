@@ -53,7 +53,8 @@ def project_dirs(chats):
             if e.is_dir() and not e.name.startswith('.'):
                 dirs.add(e.path)
     for d in last:
-        if os.path.isdir(d) and not d.startswith(P.claude_dir) and not d.startswith('/tmp'):
+        # scratch folders in /tmp are not projects; a home under /tmp (the tests' fake one) is still a home
+        if os.path.isdir(d) and not d.startswith(P.claude_dir) and (paths.within_home(d) or not d.startswith('/tmp')):
             dirs.add(d)
     for d in created_dirs():
         if paths.within_home(d) and not paths.is_denied(d) and os.path.isdir(d):

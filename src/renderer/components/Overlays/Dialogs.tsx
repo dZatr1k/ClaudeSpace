@@ -1,7 +1,8 @@
 import { CheckCircle2, Info, LoaderCircle, Plus, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import * as A from '../../actions';
-import { agent } from '../../bridge';
+import type { BusyItem } from '@shared/protocol';
+import { AgentCallError, agent } from '../../bridge';
 import { t } from '../../i18n/ru';
 import { matches, shortPath } from '../../lib/format';
 import { useData } from '../../stores/data';
@@ -258,6 +259,141 @@ function CreateProject() {
   );
 }
 
+/** "~/x" and "x/" as the agent will read them; only to tell a rename (same parent) from a move */
+function normalizeTarget(v: string, home: string | null): string {
+  let s = v.trim();
+  if (s.length > 1) s = s.replace(/\/+$/, '');
+  if (home && (s === '~' || s.startsWith('~/'))) s = home + s.slice(1);
+  return s;
+}
+
+function parentOf(p: string): string {
+  return p.slice(0, Math.max(p.lastIndexOf('/'), 0));
+}
+
+/** Rename / move a project folder with its chats (BACKLOG 22). Polls what runs inside: the move is refused while a
+ * tmux session or another process works in the folder, so the button waits until they are closed. */
+function MoveProject({ from }: { from: string }) {
+  const home = useData((d) => d.hello?.home ?? null);
+  const [to, setTo] = useState(from);
+  const [busy, setBusy] = useState<BusyItem[] | null>(null);
+  const [checkErr, setCheckErr] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const check = () =>
+      agent('project_busy', { path: from })
+        .then((r) => {
+          if (!alive) return;
+          setBusy(r.busy);
+          setCheckErr(null);
+        })
+        .catch((e: Error) => alive && setCheckErr(e.message));
+    void check();
+    const id = setInterval(() => void check(), 2000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [from]);
+  const target = normalizeTarget(to, home);
+  const changed = target !== '' && target !== from;
+  const rename = changed && parentOf(target) === parentOf(from);
+  const can = changed && busy !== null && busy.length === 0 && !checkErr && !running;
+  const submit = async () => {
+    if (!can) return;
+    setRunning(true);
+    setErr(null);
+    const r = await A.moveProject(from, to.trim());
+    setRunning(false);
+    if (r.ok) {
+      close();
+      return;
+    }
+    if (r.error instanceof AgentCallError && r.error.code === 'busy')
+      setBusy((r.error.payload.data as { busy?: BusyItem[] } | undefined)?.busy ?? []);
+    else setErr(r.error.message);
+  };
+  return (
+    <Modal
+      open
+      onClose={running ? () => undefined : close}
+      title={t.dialogs.moveTitle}
+      width={560}
+      footer={
+        <>
+          <Button onClick={close} disabled={running}>
+            {t.actions.cancel}
+          </Button>
+          <Button variant="primary" disabled={!can} onClick={() => void submit()}>
+            {running ? t.dialogs.moveRunning : rename ? t.dialogs.moveRename : t.dialogs.moveMove}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <p className="text-[12px] leading-relaxed text-muted">{t.dialogs.moveHint}</p>
+        <label htmlFor="cs-move-path" className="block text-[12px] text-muted">
+          {t.dialogs.movePath}
+        </label>
+        <input
+          id="cs-move-path"
+          data-autofocus
+          spellCheck={false}
+          className={`${inputCls} font-mono text-[12px]`}
+          value={to}
+          disabled={running}
+          aria-invalid={err ? true : undefined}
+          aria-describedby={err ? 'cs-move-error' : undefined}
+          onFocus={(e) => {
+            // the name is what people change most: select it while the path is untouched (on the next frame:
+            // the browser puts the caret at the end after the first focus)
+            const el = e.currentTarget;
+            requestAnimationFrame(() => {
+              if (el.value === from) el.setSelectionRange(from.lastIndexOf('/') + 1, from.length);
+            });
+          }}
+          onChange={(e) => {
+            setTo(e.target.value);
+            setErr(null);
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && void submit()}
+        />
+        {err && (
+          <div id="cs-move-error" role="alert" className="text-[12px] leading-snug text-st-error selectable">
+            {err}
+          </div>
+        )}
+        {checkErr ? (
+          <div role="alert" className="text-[12px] leading-snug text-st-error selectable">
+            {checkErr}
+          </div>
+        ) : busy === null ? (
+          <div role="status" className="flex items-center gap-1.5 text-[12px] text-faint">
+            <LoaderCircle size={12} className="anim-spin" aria-hidden />
+            {t.dialogs.moveChecking}
+          </div>
+        ) : busy.length ? (
+          <div role="status" className="rounded-[6px] border border-line-strong px-3 py-2 text-[13px]">
+            <div className="flex items-start gap-2">
+              <TriangleAlert size={14} className="mt-0.5 shrink-0 text-st-waiting" aria-hidden />
+              <span>{t.dialogs.moveBusy}</span>
+            </div>
+            <ul className="mt-1.5 space-y-0.5 pl-[22px]" data-testid="move-busy">
+              {busy.map((b) => (
+                <li key={`${b.kind}:${b.name}:${b.pid ?? ''}`} className="mono text-[12px] text-muted">
+                  {b.kind === 'tmux' ? b.name : t.dialogs.moveBusyProcess(b.name, b.pid ?? 0)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+    </Modal>
+  );
+}
+
 function NewTask({ repo }: { repo: string }) {
   const [name, setName] = useState('');
   const [base, setBase] = useState('');
@@ -474,6 +610,8 @@ export function Dialogs() {
       return <AccountLoginDialog />;
     case 'createProject':
       return <CreateProject />;
+    case 'moveProject':
+      return <MoveProject from={d.path} />;
     case 'newTask':
       return <NewTask repo={d.repo} />;
     case 'clone':

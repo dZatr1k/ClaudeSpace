@@ -80,6 +80,9 @@ export const methodSchemas = {
   restore_chat: z.object({ chatId }).strict(),
   rename_chat: z.object({ chatId, title: z.string().max(200).nullable() }).strict(),
   create_project: z.object({ path, gitInit: z.boolean().optional() }).strict(),
+  // rename / move a project folder with its chats (BACKLOG 22)
+  project_busy: z.object({ path }).strict(),
+  project_move: z.object({ from: path, to: path }).strict(),
   usage: z.object({ maxAge: z.number().int().min(0).max(86400).optional() }).strict(),
   limits: z
     .object({ maxAge: z.number().int().min(0).max(86400).optional(), account: account.optional() })
@@ -234,6 +237,10 @@ export interface MethodResults {
   restore_chat: { chat: Chat };
   rename_chat: { chat: Chat };
   create_project: { project: Project };
+  /** what runs inside the folder: the move is refused while anything does */
+  project_busy: { busy: BusyItem[] };
+  /** chats: transcripts moved; warnings: steps after the rename that failed (the folder is already moved) */
+  project_move: { project: Project; from: string; chats: number; warnings: string[] };
   usage: Usage;
   limits: Limits;
   accounts: AccountList;
@@ -503,11 +510,14 @@ export function methodTimeout(m: Method): number {
   if (m === 'account_login_wait' || m === 'account_login_open') return 40_000;
   if (m === 'account_login' || m === 'account_remove' || m === 'accounts' || m === 'account_create')
     return 40_000;
+  // rewrites every transcript of the project: large chats take a while
+  if (m === 'project_move') return 120_000;
   if (m === 'winfs_unmount' || m === 'pc_tunnel_reclaim') return 20_000;
   if (
     m === 'list_projects' ||
     m === 'project_preview' ||
     m === 'create_project' ||
+    m === 'project_busy' ||
     m === 'system' ||
     m === 'worktree_create' ||
     m === 'usage_report' ||
@@ -516,6 +526,13 @@ export function methodTimeout(m: Method): number {
   )
     return 30_000;
   return 10_000;
+}
+
+/** a tmux session or another process working inside a project folder (project_busy, project_move error data) */
+export interface BusyItem {
+  kind: 'tmux' | 'process';
+  name: string;
+  pid?: number;
 }
 
 export type ErrorCode =

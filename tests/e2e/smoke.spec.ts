@@ -966,3 +966,56 @@ test('accounts: add, sign in through the window, switch, new chat, remove', asyn
     signIn.close();
   }
 });
+
+test('projects: rename and move a project folder with its chats (BACKLOG 22)', async () => {
+  killTmux();
+  const { app, win, errors } = await launch();
+  try {
+    await expect(win.getByTestId('status-usage')).toBeVisible({ timeout: 30_000 });
+    await win.getByRole('tab', { name: 'Проекты' }).click();
+    // a session works in the folder: the dialog names it and keeps the button off
+    tmux('new-session', '-d', '-s', 'beta-work', '-c', fh.beta);
+    await win.getByTestId('project-Beta').click({ button: 'right' });
+    await win.getByRole('menuitem', { name: 'Переименовать или перенести…' }).click();
+    const dlg = win.getByRole('dialog');
+    await expect(dlg).toContainText('Переименовать или перенести проект');
+    const field = dlg.getByLabel('Новый путь на VM');
+    await expect(field).toHaveValue(fh.beta);
+    // the name is selected: typing replaces it and keeps the parent folder
+    expect(await field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([
+      fh.beta.length - 'Beta'.length,
+      fh.beta.length,
+    ]);
+    await expect(dlg.getByTestId('move-busy')).toContainText('beta-work');
+    await expect(dlg.getByRole('button', { name: 'Перенести' })).toBeDisabled();
+    await field.press('End');
+    await field.pressSequentially('2');
+    await expect(dlg.getByRole('button', { name: 'Переименовать' })).toBeDisabled();
+    await win.screenshot({ path: join(SHOTS, '41-project-move-busy.png') });
+    await setTheme(win, 'light');
+    await win.screenshot({ path: join(SHOTS, '42-project-move-busy-light.png') });
+    await setTheme(win, 'dark');
+    // the session ends: the dialog sees it on its own
+    tmux('kill-session', '-t', '=beta-work');
+    await expect(dlg.getByTestId('move-busy')).toHaveCount(0, { timeout: 10_000 });
+    await expect(dlg.getByRole('button', { name: 'Переименовать' })).toBeEnabled();
+    // a wrong target: the agent's answer under the field, nothing moves
+    await field.fill('/tmp/elsewhere');
+    await dlg.getByRole('button', { name: 'Перенести' }).click();
+    await expect(dlg.getByRole('alert')).toContainText('только внутри домашней папки');
+    // into another folder that does not exist yet
+    await field.fill('~/work/Beta2');
+    await dlg.getByRole('button', { name: 'Перенести' }).click();
+    await expect(dlg).toHaveCount(0, { timeout: 30_000 });
+    await expect(win.getByText('Проект теперь в home/work/Beta2, с ним 2 чата')).toBeVisible();
+    await expect(win.getByTestId('project-home/work/Beta2')).toBeVisible({ timeout: 30_000 });
+    await expect(win.getByTestId('project-Beta')).toHaveCount(0);
+    const moved = join(fh.home, 'work', 'Beta2');
+    const chatsDir = join(fh.home, '.claude', 'projects', moved.replace(/[^A-Za-z0-9]/g, '-'));
+    expect(readdirSync(chatsDir).filter((n) => n.endsWith('.jsonl'))).toHaveLength(2);
+    expect(readdirSync(join(fh.home, 'projects'))).not.toContain('Beta');
+    expect(errors.filter((e) => !/Autofill|DevTools/.test(e))).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});

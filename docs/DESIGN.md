@@ -541,6 +541,11 @@ drag`), вкладки и кнопки — `no-drag`.
 - **Архив** → `archive_chat`; открытый чат архивировать нельзя (агент вернёт `chat_open`) → тост «Сначала закройте
   чат». Отмена: тост «В архиве: ‹заголовок›» с кнопкой «Вернуть» (5 с).
 - **Создать проект** → диалог: путь (по умолчанию `~/projects/`), флажок `git init` → `create_project`.
+- **Переименовать или перенести проект** (BACKLOG 22, меню проекта; не для `home` и задач в worktree) → диалог с
+  полным путём, имя папки выделено. Кнопка «Переименовать», если родительская папка та же, иначе «Перенести». Окно
+  раз в 2 с спрашивает `project_busy`: пока в папке работает сессия tmux или процесс, они перечислены, а кнопка
+  неактивна. Ошибка пути (`not_allowed`, `exists`) показывается под полем. Готово → тост «Проект теперь в ‹путь›, с
+  ним N чатов», выделение и раскрытие строки переходят на новый путь.
 - **Клонировать** → диалог URL + папка → временная вкладка с `git clone <url> <dest>` (чтобы работали запросы
   пароля/ключа), по завершении в вкладке плашка «Готово. [Новый чат в ‹dest›]».
 
@@ -915,6 +920,8 @@ DevTools — только в dev-сборке (`F12`).
 | `restore_chat` | `{chatId}` | `{chat}` | 1 |
 | `rename_chat` | `{chatId, title: string \| null}` | `{chat}` — пишет псевдоним (см. ниже), `null` — снять | 1 |
 | `create_project` | `{path, gitInit?: bool}` | `{project}` | 1 |
+| `project_busy` | `{path}` | `{busy: [{kind: tmux\|process, name, pid?}]}`: что работает внутри папки проекта (панели tmux по пути и процессы пользователя по `/proc/<pid>/cwd`; процесс из панели считается её сессией) | BACKLOG 22 |
+| `project_move` | `{from, to}` | `{project, from, chats, warnings}`: переименовывает или переносит папку проекта (`cclib/projectmove.py`) вместе с чатами, архивом и памятью Claude Code, переписывает `cwd` в транскриптах, ключи `projects` и `githubRepoPaths` в `.claude.json` каждого аккаунта, список созданных папок и связи git worktree. Ошибки до переименования ничего не меняют: `busy` (с `data.busy`), `not_allowed`, `exists`, `not_found`, `bad_request`; сбои после него приходят в `warnings` | BACKLOG 22 |
 | `usage` | `{maxAge?: int=60}` | `Usage` | 1 |
 | `accounts` / `account_create` / `account_edit` / `account_current` / `account_remove` | `{maxAge?}` / `{name, email?}` / `{account, name, color, mark?}` / `{account}` / `{account}` | аккаунты Claude Code (BACKLOG 23, `cclib/accounts.py`): `{accounts: [{id, name, color, mark, main, current, dir, email, plan, loggedIn, loginExpiresAt, statusError, loginPending}], current}`; `color` из `gray violet teal pink indigo lime`, `mark` 1-2 символа или `null` (первая буква названия); `account_edit` (с 2026-12-14 вместо `account_rename`) меняет название, цвет и буквы значка; `account_create` отвечает `{account}`. Удаление: не основной, не пока на нём запущен чат (`busy`) | ✅ |
 | `account_login_open` / `account_login_wait` | `{account}` / `{account, wait?: 0..25}` | вход через браузер рабочего стола VM (RDP): агент открывает ссылку, которую Claude Code передал своему `$BROWSER` (`loginurl.py`, только `https://claude.ai\|claude.com` с возвратом на `localhost`), → `{display, browser, private}`; ошибки `no_desktop`, `no_link`, `open_failed`. `account_login_wait` ждёт конца входа: `{state: waiting\|gone}` или `{state: done, account}`, неудача — `login_failed` | ✅ 0.7.14 |
@@ -1022,8 +1029,11 @@ DevTools — только в dev-сборке (`F12`).
   В команде новой tmux-сессии (это строка для shell внутри tmux) все подстановки — `shlex.quote`.
 - Имена сессий: санитизация как в `cc` (`[A-Za-z0-9_-]`, ≤ 32), цель tmux всегда `=<name>` (точное совпадение).
 - Пути (`cwd`, `path`): `os.path.realpath`, должны существовать и лежать в `$HOME` (для `new_session`,
-  `create_project`, `project_preview`, git). `chatId` — только `[0-9a-f-]{36}`, ищется в индексе, путь к файлу не
+  `create_project`, `project_preview`, `project_move`, git). `chatId` — только `[0-9a-f-]{36}`, ищется в индексе, путь к файлу не
   принимается от клиента.
+- `project_move` переносит папку только внутри домашней папки, мимо запрет-списка, служебных папок (`~/.claude`,
+  `~/.claude-accounts`, `~/.local`, `~/.config`, `~/.cache`) и в несуществующий путь. В транскриптах меняет только
+  значения `"cwd"`, остальные байты и время изменения файла остаются прежними.
 - Переименование чата не трогает транскрипт: псевдонимы в `~/.local/state/claudespace/titles.json`
   (`{chatId: title}`); `cc` их тоже показывает (через общую библиотеку).
 - Архив — тот же каталог, что у `cc`: `~/.claude/cc-menu-archive/<project>/`.

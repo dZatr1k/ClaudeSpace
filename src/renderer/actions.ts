@@ -2,7 +2,7 @@
 import type { Account, Chat, Project, Session, Tab, TabKind } from '@shared/model';
 import { AgentCallError, agent, invoke } from './bridge';
 import { t } from './i18n/ru';
-import { basename } from './lib/format';
+import { basename, shortPath } from './lib/format';
 import { newId } from './lib/ids';
 import { sessionStatus } from './lib/status';
 import {
@@ -341,6 +341,32 @@ export async function createProject(path: string, gitInit: boolean): Promise<Pro
   } catch (e) {
     toast(errText(e), 'error');
     return null;
+  }
+}
+
+/** Rename / move a project folder with its chats (BACKLOG 22). Re-points the selection and the expanded row to the
+ * new path. Errors are returned (not toasted) so the dialog can show what blocks the move. */
+export async function moveProject(
+  from: string,
+  to: string,
+): Promise<{ ok: true; project: Project } | { ok: false; error: AgentCallError | Error }> {
+  if (!requireOnline()) return { ok: false, error: new Error(t.toasts.offlineAction) };
+  try {
+    const r = await agent('project_move', { from, to });
+    const p = r.project.path;
+    const ui = useUi.getState();
+    const sel = ui.selection;
+    if (sel?.kind === 'project' && sel.path === from) ui.setSelection({ kind: 'project', path: p });
+    const open = ui.expanded[from];
+    if (open !== undefined) {
+      const { [from]: _old, ...rest } = ui.expanded;
+      ui.set({ expanded: { ...rest, [p]: open } });
+    }
+    toast(t.toasts.moved(shortPath(p, homeDir()), r.chats), 'success');
+    if (r.warnings.length) toast(t.toasts.movedWarnings(r.warnings.join('; ')), 'error', undefined, 12000);
+    return { ok: true, project: r.project };
+  } catch (e) {
+    return { ok: false, error: e as Error };
   }
 }
 

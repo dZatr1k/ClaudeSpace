@@ -203,6 +203,23 @@ def flush_index():
             pass
 
 
+def relocate(old_path, new_path, new_cwd):
+    """A transcript moved with its project (projectmove): carry its index entry over instead of parsing it again."""
+    with _lock:
+        if _mem['chats'] is None:
+            _mem['chats'] = _read_cache()
+        c = _mem['chats'].pop(old_path, None)
+        if c is None:
+            return
+        try:
+            st = os.stat(new_path)
+        except OSError:
+            return
+        _mem['chats'][new_path] = dict(c, path=new_path, cwd=new_cwd, mtime=st.st_mtime, size=st.st_size,
+                                       archived=new_path.startswith(paths.P.archive_dir + os.sep))
+        _mem['dirty'] = True
+
+
 def reset_memory():
     with _lock:
         _mem.update(chats=None, dirty=False, written=0.0)

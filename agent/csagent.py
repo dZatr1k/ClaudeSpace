@@ -30,7 +30,7 @@ if HERE not in sys.path:          # -I (isolated, safe-path) does not put the sc
     sys.path.insert(0, HERE)
 
 from cclib import (accounts, askpass, chats, claudecfg, claudeinput, doctor, files, gitview, limits, netstat,  # noqa: E402
-                   openurl, paths, projects, route, search, sessions, system, tmux, tunnelhold, turns, usage, winfs,
+                   openurl, paths, projectmove, projects, route, search, sessions, system, tmux, tunnelhold, turns, usage, winfs,
                    worktrees)
 
 AGENT_VERSION = '0.4.0'
@@ -41,7 +41,7 @@ POLL = {'sessions': 1.0, 'tmux': 2.0, 'chats': 3.0, 'projects': 30.0, 'busy_git'
 WINDOW_RE = re.compile(r'^[0-9]{1,4}$')
 SEARCH_ID_RE = re.compile(r'^[A-Za-z0-9_-]{1,32}$')
 SLOW = {'usage', 'doctor', 'system', 'project_preview', 'session_preview', 'mosh_list', 'mosh_kill_stale',
-        'create_project', 'winfs_mount', 'winfs_unmount', 'pc_tunnel_status', 'pc_tunnel_reclaim', 'askpass_enable',
+        'create_project', 'project_move', 'project_busy', 'winfs_mount', 'winfs_unmount', 'pc_tunnel_status', 'pc_tunnel_reclaim', 'askpass_enable',
         'fs_list', 'fs_read', 'git_status', 'git_diff', 'git_log', 'git_show', 'claude_send',
         'claude_config', 'claude_doc_write', 'git_worktrees', 'worktree_create', 'worktree_remove',
         'usage_report', 'limits', 'accounts', 'account_create', 'account_login', 'account_login_code',
@@ -189,7 +189,8 @@ class Agent:
             'focus_window': self.m_focus_window, 'rename_session': self.m_rename_session,
             'kill_session': self.m_kill_session, 'archive_chat': self.m_archive_chat,
             'restore_chat': self.m_restore_chat, 'rename_chat': self.m_rename_chat,
-            'create_project': self.m_create_project, 'usage': self.m_usage, 'doctor': self.m_doctor,
+            'create_project': self.m_create_project, 'project_move': self.m_project_move,
+            'project_busy': self.m_project_busy, 'usage': self.m_usage, 'doctor': self.m_doctor,
             'system': self.m_system, 'mosh_list': self.m_mosh_list, 'mosh_kill_stale': self.m_mosh_kill_stale,
             'resync': self.m_resync,
             'winfs_status': self.m_winfs_status, 'winfs_mount': self.m_winfs_mount,
@@ -778,6 +779,31 @@ class Agent:
         return {'project': proj or {'path': rp, 'name': projects.display_name(rp), 'isHome': False,
                                     'git': projects.git_info(rp), 'lastAt': now_ms(), 'chatCount': 0,
                                     'liveSession': None, 'liveStatus': None}}
+
+    def _project_model(self, rp):
+        with self.state:
+            self.projects_dirty = True
+            proj = next((x for x in self.build_projects() if x['path'] == rp), None)
+        return proj or {'path': rp, 'name': projects.display_name(rp), 'isHome': False,
+                        'git': projects.git_info(rp), 'lastAt': now_ms(), 'chatCount': 0,
+                        'liveSession': None, 'liveStatus': None}
+
+    # ---- rename / move a project folder with its chats (BACKLOG 22)
+    def m_project_busy(self, p):
+        try:
+            rs = projectmove.check_source(p_str(p, 'path'))
+        except projectmove.MoveError as e:
+            raise AgentError(e.code, e.message, e.data)
+        return {'busy': projectmove.busy(rs)}
+
+    def m_project_move(self, p):
+        try:
+            res = projectmove.move(p_str(p, 'from'), p_str(p, 'to'))
+        except projectmove.MoveError as e:
+            raise AgentError(e.code, e.message, e.data)
+        self.soon('chats', 'projects')
+        return {'project': self._project_model(res['path']), 'from': p_str(p, 'from'), 'chats': res['chats'],
+                'warnings': res['warnings']}
 
     def m_usage(self, p):
         return usage.usage(p_int(p, 'maxAge', 60, 0, 86400))

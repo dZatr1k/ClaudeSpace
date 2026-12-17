@@ -22,6 +22,12 @@ const itemCls =
 const contentCls =
   'anim-drop z-50 min-w-[200px] rounded-[10px] border border-line-strong bg-elevated p-1 shadow-pop';
 
+/** A menu gives focus back to its trigger when it closes. If the chosen item opened a dialog, that would take the
+ * focus away from the dialog's field: leave it where the dialog put it. */
+function keepDialogFocus(e: Event) {
+  if (document.querySelector('[role="dialog"]')) e.preventDefault();
+}
+
 function Items({
   items,
   Item,
@@ -73,7 +79,7 @@ export function ContextMenu({
     <CM.Root>
       <CM.Trigger asChild>{children}</CM.Trigger>
       <CM.Portal>
-        <CM.Content className={contentCls}>
+        <CM.Content className={contentCls} onCloseAutoFocus={keepDialogFocus}>
           <Items items={list()} Item={CM.Item} Sep={CM.Separator} />
         </CM.Content>
       </CM.Portal>
@@ -94,7 +100,7 @@ export function DropdownMenu({
     <DM.Root modal={false}>
       <DM.Trigger asChild>{trigger}</DM.Trigger>
       <DM.Portal>
-        <DM.Content className={contentCls} align={align} sideOffset={4}>
+        <DM.Content className={contentCls} align={align} sideOffset={4} onCloseAutoFocus={keepDialogFocus}>
           <Items items={items} Item={DM.Item} Sep={DM.Separator} />
         </DM.Content>
       </DM.Portal>

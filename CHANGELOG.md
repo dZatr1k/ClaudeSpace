@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+App:
+- A project can be renamed or moved to another folder on the VM: «Переименовать или перенести…» in the project's
+  context menu (and in the palette's project actions). The dialog shows the full path with the folder name selected;
+  the button reads «Переименовать» when the parent folder stays and «Перенести» otherwise. While a tmux session or
+  another process works inside the folder, the dialog lists them and the button stays off until they end.
+- A dialog opened from a menu now keeps the focus in its field: the menu no longer takes it back when it closes, and
+  a dialog can name the field to focus instead of the × button.
+
+Agent:
+- `project_busy {path}` and `project_move {from, to}`. The move renames the folder and takes along what Claude Code
+  keeps by its path: the chats (archived ones too) with their memory and subagent logs, the `cwd` inside every
+  transcript, trust and per-project settings in `.claude.json` of every account, `githubRepoPaths`, and git worktree
+  links (`git worktree repair`). Only inside the home folder, never into an existing path, refused while anything
+  runs there.
+- A home folder under `/tmp` (the tests' fake one) no longer hides chat folders from the project list.
+
 ## 0.7.16
 App:
 - A new chat from a project can start on any Claude Code account, not only the current one. The project's panel

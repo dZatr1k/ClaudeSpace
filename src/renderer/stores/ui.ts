@@ -43,6 +43,8 @@ export type Dialog =
   /** the sign-in in progress lives in stores/login.ts */
   | { kind: 'accountLogin' }
   | { kind: 'createProject'; path?: string }
+  /** rename / move the folder of a project on the VM (BACKLOG 22) */
+  | { kind: 'moveProject'; path: string }
   | { kind: 'newTask'; repo: string }
   | { kind: 'clone' }
   | { kind: 'paste'; text: string; onConfirm: () => void };

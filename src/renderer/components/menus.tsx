@@ -5,6 +5,7 @@ import {
   Code,
   Copy,
   Folder,
+  FolderInput,
   GitBranch,
   MessageSquare,
   Pencil,
@@ -98,6 +99,15 @@ export function projectMenu(p: Project): MenuEntry[] {
     },
     { label: t.actions.yazi, icon: <Folder size={I} />, run: () => A.openTemp('yazi', p.path) },
     { label: t.actions.vscode, icon: <Code size={I} />, run: () => A.openVsCode(p.path) },
+    ...(p.isHome || p.path.includes('/.claude/worktrees/')
+      ? []
+      : [
+          {
+            label: t.actions.moveProject,
+            icon: <FolderInput size={I} />,
+            run: () => useUi.getState().set({ dialog: { kind: 'moveProject', path: p.path } }),
+          } as MenuEntry,
+        ]),
     'sep',
     {
       label: t.actions.createProject,
