@@ -797,6 +797,9 @@ test('accounts: add, sign in through the window, switch, new chat, remove', asyn
     await expect(work.getByTestId('account-limits')).toHaveText(
       /^5 ч3%сброс (завтра )?в \d\d:\d\dнеделя12%сброс .+ в \d\d:\d\d$/,
     );
+    // the warning sign stands on the line of the limit that is running out (main: the week at 81%)
+    await expect(main.getByTestId('limit-warning')).toHaveCount(1);
+    await expect(work.getByTestId('limit-warning')).toHaveCount(0);
     await expect(main).toContainText('Сделать текущим');
     await win.screenshot({ path: join(SHOTS, '35-accounts.png') });
     await setTheme(win, 'light');

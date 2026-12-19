@@ -121,17 +121,26 @@ function AccountRow({ a, busy }: { a: Account; busy: boolean }) {
             </span>
           ) : (
             <>
-              {lim.tone !== 'normal' && <TriangleAlert size={12} className={TONE[lim.tone]} aria-hidden />}
               {lim.bars.length ? (
-                // the same meters as the status bar, each in its own level's color, with its reset time
-                // one line per limit, columns aligned: label, meter, percent, reset
+                // the same meters as the status bar, one line per limit with its reset time; the columns (warning
+                // sign, label, meter, percent, reset) line up across lines and rows
                 <span
-                  className="grid min-w-0 grid-cols-[auto_3rem_auto_minmax(0,1fr)] items-center gap-x-1.5 text-muted"
+                  className="grid min-w-0 grid-cols-[12px_auto_3rem_auto_minmax(0,1fr)] items-center gap-x-1.5 text-muted"
                   title={lim.tip ?? undefined}
                   data-testid="account-limits"
                 >
                   {lim.bars.map((b) => (
                     <Fragment key={b.label}>
+                      {b.severity === 'normal' ? (
+                        <span />
+                      ) : (
+                        <TriangleAlert
+                          size={12}
+                          className={TONE[b.severity]}
+                          aria-hidden
+                          data-testid="limit-warning"
+                        />
+                      )}
                       <LimitMeter b={b} cells />
                       <span className="truncate pl-1.5 text-faint">{b.reset}</span>
                     </Fragment>

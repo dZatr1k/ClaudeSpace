@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.20
+App:
+- «Аккаунты»: the warning sign stands on the line of the limit that is running out, in its own column, so the
+  meters line up in every row. It used to sit between the two lines and push them right.
+
 ## 0.7.19
 App:
 - «Система → Аккаунты» shows each account's limits with the same meters as the status bar, one line per limit
