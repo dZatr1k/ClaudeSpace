@@ -151,15 +151,24 @@ describe('account rows', () => {
     expect(limitsLine(limits(34.4, 4.6), now)).toMatchObject({
       text: '5 ч: 34% · неделя: 5%',
       tone: 'normal',
+      bars: [
+        { label: '5 ч', percent: 34.4, severity: 'normal' },
+        { label: 'неделя', percent: 4.6, severity: 'normal' },
+      ],
     });
     expect(limitsLine(limits(0, 99.2), now)).toMatchObject({
       text: '5 ч: 0% · неделя: 99%',
       tone: 'critical',
     });
-    expect(limitsLine(undefined, now)).toEqual({ text: 'лимиты пока неизвестны', tone: 'normal', tip: null });
+    expect(limitsLine(undefined, now)).toEqual({
+      text: 'лимиты пока неизвестны',
+      tone: 'normal',
+      tip: null,
+      bars: [],
+    });
     // no numbers: why, in short, and the full reason as the tip
     const noLogin: Limits = { ...limits(0, 0), ok: false, items: [], error: 'no_login' };
-    expect(limitsLine(noLogin, now)).toMatchObject({ text: 'лимиты не видны: нет входа' });
+    expect(limitsLine(noLogin, now)).toMatchObject({ text: 'лимиты не видны: нет входа', bars: [] });
     expect(limitsLine(noLogin, now).tip).toContain('Claude Code не вошёл в этот аккаунт');
     expect(limitsLine({ ...noLogin, error: 'format' }, now).text).toBe('лимиты не прочитались');
   });

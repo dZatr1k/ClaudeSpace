@@ -122,6 +122,8 @@ export interface StatusBarLimit {
   label: string;
   percent: number;
   severity: Severity;
+  /** «сброс завтра в 01:00», «сброшен в 01:00»; '' when the reset time is unknown */
+  reset: string;
 }
 
 export interface StatusLimits {
@@ -145,6 +147,7 @@ export function statusLimits(limits: Limits | null, now = Date.now()): StatusLim
     label,
     percent: s.percent,
     severity: s.severity,
+    reset: resetText(s, now, false),
   });
   let bars = [session && bar(L().shortSession, session), weekly && bar(L().shortWeek, weekly)].filter(
     Boolean,

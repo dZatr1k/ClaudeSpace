@@ -94,8 +94,8 @@ describe('limits: status bar', () => {
     );
     expect(s?.text).toBe('5 ч: 7% · неделя: 82%');
     expect(s?.bars).toEqual([
-      { label: '5 ч', percent: 7, severity: 'normal' },
-      { label: 'неделя', percent: 82.4, severity: 'warning' },
+      { label: '5 ч', percent: 7, severity: 'normal', reset: 'сброс завтра в 01:00' },
+      { label: 'неделя', percent: 82.4, severity: 'warning', reset: 'сброс вт 15 дек. в 07:00' },
     ]);
     expect(s?.severity).toBe('warning');
     expect(s?.tip.split('\n')).toEqual([

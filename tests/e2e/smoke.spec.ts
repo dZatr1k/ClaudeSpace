@@ -791,7 +791,12 @@ test('accounts: add, sign in through the window, switch, new chat, remove', asyn
     const work = pane.getByTestId('account-work');
     await expect(work).toContainText('текущий');
     await expect(work).toContainText('work@example.com');
-    await expect(work).toContainText('5 ч: 3% · неделя: 12%');
+    // the same meters as the status bar, each with its reset time
+    await expect(work.locator('[data-limit="5 ч"]')).toHaveText('5 ч3%');
+    await expect(work.locator('[data-limit="неделя"]')).toHaveText('неделя12%');
+    await expect(work.getByTestId('account-limits')).toHaveText(
+      /^5 ч3%сброс (завтра )?в \d\d:\d\dнеделя12%сброс .+ в \d\d:\d\d$/,
+    );
     await expect(main).toContainText('Сделать текущим');
     await win.screenshot({ path: join(SHOTS, '35-accounts.png') });
     await setTheme(win, 'light');

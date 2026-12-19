@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.19
+App:
+- «Система → Аккаунты» shows each account's limits with the same meters as the status bar, one line per limit
+  with its reset time («сброс в 06:38», «сброс пн 21 дек. в 06:53»). The meter is a shared component now.
+
 ## 0.7.18
 App:
 - UI usage stats on this PC (BACKLOG 26, stage 1): how many times a day each button, menu item, list row, palette

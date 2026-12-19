@@ -3,6 +3,7 @@ import type { Account, AccountColor, AccountList, Limits, Session } from '@share
 import { ACCOUNT_COLORS } from '@shared/protocol';
 import { t } from '../i18n/ru';
 import { formatLeftMs, statusLimits } from './limits';
+import type { StatusBarLimit } from './limits';
 
 const A = () => t.accounts;
 /** a login that runs out within this time is mentioned in the list */
@@ -29,19 +30,21 @@ export function loginNote(a: Account, now = Date.now()): LoginNote | null {
   return null;
 }
 
-/** «5 ч: 34% · неделя: 5%» and its level; without numbers: why (short) and the full reason as the tip */
+/** «5 ч: 34% · неделя: 5%», its level and the meters (as in the status bar); without numbers: why (short), the full
+ * reason as the tip and no meters */
 export function limitsLine(
   l: Limits | undefined,
   now = Date.now(),
-): { text: string; tone: Tone; tip: string | null } {
+): { text: string; tone: Tone; tip: string | null; bars: StatusBarLimit[] } {
   const s = statusLimits(l ?? null, now);
-  if (s) return { text: s.text, tone: s.severity, tip: s.tip };
-  if (!l || l.ok) return { text: A().noLimits, tone: 'normal', tip: null };
+  if (s) return { text: s.text, tone: s.severity, tip: s.tip, bars: s.bars };
+  if (!l || l.ok) return { text: A().noLimits, tone: 'normal', tip: null, bars: [] };
   const code = l.error ?? 'helper';
   return {
     text: A().limitsError[code] ?? A().limitsFailed,
     tone: 'normal',
     tip: t.limits.errors[code] ?? null,
+    bars: [],
   };
 }
 

@@ -2,12 +2,12 @@ import { Cpu, Gauge, MessageCircleQuestion, Stethoscope, TriangleAlert, UserRoun
 import * as A from '../../actions';
 import { accountName, limitsLine, several } from '../../lib/accounts';
 import { AccountBadge } from '../ui/AccountBadge';
+import { LimitMeter } from '../ui/LimitMeter';
 import { DropdownMenu } from '../ui/Menu';
 import { useState } from 'react';
 import { t } from '../../i18n/ru';
 import { formatAgo, formatLeft, formatTokens } from '../../lib/format';
-import { formatPct, statusLimits } from '../../lib/limits';
-import type { StatusBarLimit } from '../../lib/limits';
+import { statusLimits } from '../../lib/limits';
 import { useConn } from '../../stores/conn';
 import { useData } from '../../stores/data';
 import { useUi } from '../../stores/ui';
@@ -167,23 +167,5 @@ export function StatusBar() {
         {t.statusBar.sessions(sessions.length, waiting)}
       </span>
     </footer>
-  );
-}
-
-const LEVEL = { normal: '', warning: 'font-medium text-st-waiting', critical: 'font-medium text-st-error' };
-
-/** «5 ч ▬▬▭▭ 34%»: the fill takes the text color, so it follows hover, offline and the limit's level */
-function LimitMeter({ b }: { b: StatusBarLimit }) {
-  return (
-    <span className={`flex items-center gap-1 ${LEVEL[b.severity]}`} data-limit={b.label}>
-      {b.label}
-      <span className="relative h-1 w-8 overflow-hidden rounded-full bg-line-strong" aria-hidden>
-        <span
-          className="absolute inset-y-0 left-0 rounded-full bg-current"
-          style={{ width: `${Math.min(100, Math.max(0, b.percent))}%` }}
-        />
-      </span>
-      {formatPct(b.percent)}
-    </span>
   );
 }

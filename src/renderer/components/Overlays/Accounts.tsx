@@ -16,7 +16,7 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Account, AccountColor } from '@shared/model';
 import { ACCOUNT_COLORS } from '@shared/protocol';
@@ -48,6 +48,7 @@ import {
 } from '../../stores/login';
 import { useUi } from '../../stores/ui';
 import { AccountBadge } from '../ui/AccountBadge';
+import { LimitMeter } from '../ui/LimitMeter';
 import { Button, IconButton } from '../ui/Button';
 import { DropdownMenu } from '../ui/Menu';
 import { Modal } from '../ui/Modal';
@@ -121,12 +122,29 @@ function AccountRow({ a, busy }: { a: Account; busy: boolean }) {
           ) : (
             <>
               {lim.tone !== 'normal' && <TriangleAlert size={12} className={TONE[lim.tone]} aria-hidden />}
-              <span
-                className={lim.tone === 'normal' ? 'text-muted' : `font-medium ${TONE[lim.tone]}`}
-                title={lim.tip ?? undefined}
-              >
-                {lim.text}
-              </span>
+              {lim.bars.length ? (
+                // the same meters as the status bar, each in its own level's color, with its reset time
+                // one line per limit, columns aligned: label, meter, percent, reset
+                <span
+                  className="grid min-w-0 grid-cols-[auto_3rem_auto_minmax(0,1fr)] items-center gap-x-1.5 text-muted"
+                  title={lim.tip ?? undefined}
+                  data-testid="account-limits"
+                >
+                  {lim.bars.map((b) => (
+                    <Fragment key={b.label}>
+                      <LimitMeter b={b} cells />
+                      <span className="truncate pl-1.5 text-faint">{b.reset}</span>
+                    </Fragment>
+                  ))}
+                </span>
+              ) : (
+                <span
+                  className={lim.tone === 'normal' ? 'text-muted' : `font-medium ${TONE[lim.tone]}`}
+                  title={lim.tip ?? undefined}
+                >
+                  {lim.text}
+                </span>
+              )}
               {note && <span className={TONE[note.tone]}>· {note.text}</span>}
             </>
           )}
