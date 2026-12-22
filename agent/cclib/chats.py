@@ -15,7 +15,8 @@ from datetime import datetime
 from . import paths
 from .paths import safe_open
 
-INDEX_VERSION = 4          # ccdata layout (its v3) + extra keys, own file under ~/.cache/claudespace; 4: pasted prompts
+# ccdata layout (its v3) + extra keys, own file under ~/.cache/claudespace; 4: pasted prompts, 5: commands in found.user
+INDEX_VERSION = 5
 HEAD_BYTES = 1 << 20
 TAIL_BYTES = 1 << 20
 NOISE = re.compile(r'^(<|Caveat:|\[Request interrupted)')
@@ -59,6 +60,18 @@ def user_prompt(o):
         if t and (pasted or not NOISE.match(t)):
             return t
     return ''
+
+
+def is_command_prompt(o):
+    """A slash command sent to Claude as a request (/skill, custom command). Local ones (/clear, /model) start with
+    <command-name> instead and never reach the model."""
+    if o.get('isMeta') or o.get('isSidechain'):
+        return False
+    m = o.get('message')
+    ct = m.get('content') if isinstance(m, dict) else None
+    if isinstance(ct, list):
+        ct = next((x.get('text') for x in ct if isinstance(x, dict) and x.get('type') == 'text'), None)
+    return isinstance(ct, str) and ct.lstrip().startswith('<command-message>')
 
 
 def read_parts(path, size):
@@ -125,6 +138,8 @@ def parse_chat(path, st):
                     fnd['user'] += 1
                     info['prompts'] += 1
                     info['prompt'] = info['prompt'] or p[:300]
+                elif is_command_prompt(o):
+                    fnd['user'] += 1             # readable input for doctor, but not a typed prompt
             elif t == 'ai-title' and o.get('aiTitle'):
                 fnd['title'] += 1
                 info['title'], info['title_src'] = o['aiTitle'], 'ai'
@@ -226,7 +241,9 @@ def reset_memory():
 
 
 def visible(chats):
-    return [c for c in chats if c.get('prompts') or c.get('title') or c.get('custom_title')]
+    """Hides chats where nothing happened (opened and closed, only /clear); any reply from Claude makes one visible."""
+    return [c for c in chats if c.get('prompts') or c.get('title') or c.get('custom_title')
+            or (c.get('types') or {}).get('assistant')]
 
 
 def find(sid):

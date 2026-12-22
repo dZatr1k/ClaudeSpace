@@ -35,6 +35,26 @@ class DoctorTest(unittest.TestCase):
         level, _, _ = self.evaluate([chat(str(i), user=0 if i < 2 else 1) for i in range(5)], 5)
         self.assertEqual(level, 'ok')
 
+    def quick(self, comp, cs):
+        saved = []
+        with mock.patch.object(doctor.chats, 'load_index', return_value=cs), \
+                mock.patch.object(doctor.sessions, 'live', return_value=[]), \
+                mock.patch.object(doctor, 'check_registry', return_value=(0, set())), \
+                mock.patch.object(doctor, 'claude_version', return_value='2.0.0'), \
+                mock.patch.object(doctor, 'load_compat', return_value=comp), \
+                mock.patch.object(doctor, 'write_log'), \
+                mock.patch.object(doctor, 'save_compat', side_effect=saved.append):
+            return doctor.quick()['level'], saved
+
+    def test_verdict_of_older_rules_is_checked_again(self):
+        old = {'version': '2.0.0', 'level': 'error', 'problems': ['не читается: текст запросов']}
+        level, saved = self.quick(old, [chat('2'), chat('1')])
+        self.assertEqual(level, 'ok')
+        self.assertEqual([(s['level'], s['rules'], s['known_good']) for s in saved], [('ok', doctor.RULES, '2.0.0')])
+        # the same rules and version: the saved verdict stands, nothing is written
+        level, saved = self.quick({**old, 'rules': doctor.RULES}, [chat('2'), chat('1')])
+        self.assertEqual((level, saved), ('error', []))
+
 
 if __name__ == '__main__':
     unittest.main()

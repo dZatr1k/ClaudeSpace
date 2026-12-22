@@ -11,6 +11,7 @@ import time
 from . import chats, paths, sessions
 from .paths import safe_open
 
+RULES = 2     # bump when evaluate() or what it counts changes: a verdict saved under older rules is checked again
 REQUIRED = ['sessionId', 'cwd', 'timestamp', 'user']
 SOFT = ['title', 'gitBranch', 'cost']
 FIELD_RU = {'sessionId': 'id чата', 'cwd': 'папка', 'timestamp': 'время', 'user': 'текст запросов',
@@ -116,10 +117,10 @@ def quick():
     """-> {level, message} (level ok|warn|error)."""
     ver = claude_version()
     comp = load_compat()
-    if ver and comp.get('version') != ver:
+    if ver and (comp.get('version') != ver or comp.get('rules') != RULES):
         level, probs, det = evaluate(5)
         write_log(ver, level, probs, det)
-        comp = dict(version=ver, level=level, problems=probs, checked=int(time.time()),
+        comp = dict(version=ver, rules=RULES, level=level, problems=probs, checked=int(time.time()),
                     known_good=ver if level == 'ok' else comp.get('known_good'))
         save_compat(comp)
     level, probs, _ = evaluate(2)
@@ -169,7 +170,7 @@ def full():
         fields.append({'key': f, 'label': FIELD_RU[f], 'level': lv, 'found': n - m - opened, 'total': n,
                        **({'note': f'{opened} в открытых чатах ещё не записано'} if opened else {})})
     comp = load_compat()
-    comp.update(version=ver, level=level, problems=probs, checked=int(time.time()))
+    comp.update(version=ver, rules=RULES, level=level, problems=probs, checked=int(time.time()))
     if level == 'ok':
         comp['known_good'] = ver
     save_compat(comp)

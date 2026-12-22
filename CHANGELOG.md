@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.21
+Agent:
+- Doctor no longer reports «формат изменился: не читается: текст запросов» when most of the recent chats were driven
+  by slash commands (`/skill`, custom commands): a command sent to Claude now counts as a readable request. A verdict
+  saved by an older agent is checked again after the update, so a false alarm goes away by itself.
+- The chat list shows every chat that has a reply from Claude. One without a title or a typed prompt used to be hidden.
+
 ## 0.7.20
 App:
 - «Аккаунты»: the warning sign stands on the line of the limit that is running out, in its own column, so the

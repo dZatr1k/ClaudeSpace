@@ -58,6 +58,31 @@ class ChatsTest(unittest.TestCase):
         self.assertEqual(chats.user_prompt(u([{'type': 'text', 'text': paste}])), 'Текст из буфера')
         self.assertEqual(chats.user_prompt(u('<command-name>/clear</command-name>')), '')
 
+    def test_chat_of_slash_commands_only(self):
+        sid = '88888888-8888-4888-8888-888888888888'
+        clear = '<command-name>/clear</command-name>\n<command-message>clear</command-message>'
+        skill = '<command-message>next-task</command-message>\n<command-name>/next-task</command-name>'
+        at, path = '2026-11-06T10:00:00Z', self.fh.chat_path(self.fh.alpha, sid)
+        self.addCleanup(os.remove, path)
+
+        def load(*rows):
+            with open(path, 'w') as f:
+                f.write(''.join(rows))
+            chats.reset_memory()
+            c = self.by_id()[sid]
+            return c, bool(chats.visible([c]))
+
+        a = self.fh.alpha
+        # only /clear: nothing was asked, the chat stays hidden and doctor sees no request
+        c, shown = load(fx.user(clear, at, a, sid))
+        self.assertEqual((c['found']['user'], c['prompts'], shown), (0, 0, False))
+        # a command sent to Claude is a readable request, though not a typed prompt
+        c, shown = load(fx.user(clear, at, a, sid), fx.user(skill, at, a, sid), fx.assistant('готово', at, a, sid))
+        self.assertEqual((c['found']['user'], c['prompts'], c['prompt'], shown), (1, 0, None, True))
+        # a reply alone (a message from another session) is enough to show the chat
+        c, shown = load(fx.user('из другой сессии', at, a, sid, isMeta=True), fx.assistant('готово', at, a, sid))
+        self.assertEqual((c['found']['user'], shown), (0, True))
+
     def test_project_from_dir_name_not_cd(self):
         c = self.by_id()[fx.ID_CD]
         self.assertEqual(c['cwd'], self.fh.alpha)
