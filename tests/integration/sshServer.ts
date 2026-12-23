@@ -16,6 +16,8 @@ export interface TestServer {
   port: number;
   hostKey: string;
   close(): Promise<void>;
+  /** free the port, connected clients stay */
+  stopListening(): Promise<void>;
   /** destroy every client socket (network drop) */
   dropClients(): void;
   execs: string[];
@@ -25,6 +27,10 @@ export interface TestServer {
   openForwarded(port: number): Promise<Duplex>;
   /** direct-tcpip requests (client forwardOut): "host:port" */
   directs: string[];
+  /** open sessions of every connected client, in the order they connected */
+  sessions(): number[];
+  /** destroy one client's socket (index as in sessions()) */
+  dropClient(i: number): void;
 }
 
 export function genKey(passphrase?: string): { private: string; public: string } {
@@ -46,10 +52,13 @@ export function startServer(opts: {
   port?: number;
   /** tcpip-forward on these ports is refused (already bound on the "VM") */
   busyPorts?: Set<number>;
+  /** sessions (exec, sftp) one connection may hold, like MaxSessions of sshd; more are refused */
+  maxSessions?: number;
 }): Promise<TestServer> {
   const hostKey = opts.hostKey ?? genKey().private;
   const allowed = utils.parseKey(opts.allowedPublic) as ParsedKey;
   const clients = new Set<Connection>();
+  const sessionCount = new Map<Connection, number>();
   const execs: string[] = [];
   const procs = new Set<ChildProcess>();
   const forwards = new Map<number, string>();
@@ -106,8 +115,12 @@ export function startServer(opts: {
         });
         sock.once('error', () => reject());
       });
-      client.on('session', (accept) => {
+      client.on('session', (accept, reject) => {
+        const count = sessionCount.get(client) ?? 0;
+        if (count >= (opts.maxSessions ?? Infinity)) return reject();
+        sessionCount.set(client, count + 1);
         const session = accept();
+        session.on('close', () => sessionCount.set(client, (sessionCount.get(client) ?? 1) - 1));
         let pty: { cols: number; rows: number } | null = null;
         let ctl: Writable | null = null;
         session.on('pty', (acc, _rej, info) => {
@@ -213,6 +226,9 @@ export function startServer(opts: {
         execs,
         forwards,
         directs,
+        sessions: () => [...clients].map((c) => sessionCount.get(c) ?? 0),
+        dropClient: (i: number) =>
+          ([...clients][i] as unknown as { _sock: { destroy(): void } })._sock.destroy(),
         openForwarded: (fport: number) =>
           new Promise<Duplex>((res, rej) => {
             const c = forwardOwner.get(fport);
@@ -220,6 +236,11 @@ export function startServer(opts: {
             c.forwardOut(forwards.get(fport) as string, fport, '127.0.0.1', 40000, (err, ch) =>
               err ? rej(err) : res(ch as unknown as Duplex),
             );
+          }),
+        stopListening: () =>
+          new Promise<void>((r) => {
+            (server as unknown as { _srv: { close(): void } })._srv.close();
+            setImmediate(r);
           }),
         dropClients: () => {
           for (const c of clients) (c as unknown as { _sock: { destroy(): void } })._sock.destroy();

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.23
+App:
+- Images and files upload again when nine or more tabs are open, and a tenth tab opens. sshd allows ten sessions per
+  connection (`MaxSessions`); every tab takes one, and so do the agent and file transfer. Past the limit the app showed
+  «Channel open failure: open failed». Now it opens another SSH connection when the server refuses a session.
+
 ## 0.7.22
 App:
 - Tabs have a row of their own under the title bar, as wide as the window (BACKLOG 27). In the title bar they shared
