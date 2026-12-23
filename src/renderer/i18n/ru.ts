@@ -105,7 +105,6 @@ export const ru = {
     newChat: 'Новый чат',
     newChatDots: 'Новый чат…',
     newChatIn: (p: string) => `Новый чат в «${p}»`,
-    newTabMenu: 'Другие вкладки',
     continue: 'Продолжить',
     goTo: 'Перейти',
     archive: 'В архив',
@@ -533,6 +532,12 @@ export const ru = {
     offlineAction: 'Нет связи с VM',
     chatFolderMissing: 'Папка чата не найдена на VM',
     closedMosh: (n: number) => `Закрыто mosh-подключений: ${n}`,
+  },
+  tabs: {
+    list: 'Открытые вкладки',
+    menu: 'Создать или выбрать вкладку',
+    hidden: (n: number) => `Не поместились: ${n}`,
+    hiddenWaiting: (n: number) => `Из них ждут ответа: ${n}`,
   },
   split: {
     menu: 'Несколько чатов на экране',

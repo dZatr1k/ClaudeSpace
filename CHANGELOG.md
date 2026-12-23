@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.22
+App:
+- Tabs have a row of their own under the title bar, as wide as the window (BACKLOG 27). In the title bar they shared
+  the space with the buttons: at 1440 px four of twelve fitted and the next one was cut off by the search button.
+  Tabs narrow when there are many, then the row scrolls and its edge fades where it goes on.
+- The active tab is always in view: after Ctrl+Tab, Ctrl+digit, a new tab, a pick in the sidebar or a resize.
+- «+» and «▾» stay next to the tabs and no longer scroll away. «▾» shows how many tabs did not fit and whether one of
+  them waits for an answer; its menu lists every tab with its state, under the same name as on the tab.
+- Chats of one project had identical tabs. Now such a tab also shows the chat's title («Alpha · Починка сборки»), or
+  the session name while there is no title.
+
 ## 0.7.21
 Agent:
 - Doctor no longer reports «формат изменился: не читается: текст запросов» when most of the recent chats were driven

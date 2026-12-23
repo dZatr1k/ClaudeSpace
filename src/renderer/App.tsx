@@ -5,6 +5,7 @@ import { useConn } from './stores/conn';
 import { useData } from './stores/data';
 import { useTabs } from './stores/tabs';
 import { useUi } from './stores/ui';
+import { TabStrip } from './components/TitleBar/TabStrip';
 import { TitleBar } from './components/TitleBar/TitleBar';
 import { Sidebar } from './components/Sidebar/Sidebar';
 import { RightPanel } from './components/RightPanel/RightPanel';
@@ -90,6 +91,7 @@ export function App() {
   return (
     <div className="flex h-full flex-col">
       <TitleBar />
+      {!showConnect && <TabStrip />}
       <div className="flex min-h-0 flex-1">
         {showConnect ? (
           <ConnectScreen />

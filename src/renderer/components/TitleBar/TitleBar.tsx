@@ -5,20 +5,14 @@ import {
   LayoutGrid,
   Rows2,
   Square,
-  ChevronDown,
-  GitBranch,
   LoaderCircle,
   Monitor,
-  Plus,
   Search,
   Settings as SettingsIcon,
-  SquareTerminal,
   TriangleAlert,
   WifiOff,
-  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { Tab, UiStatus } from '@shared/model';
 import * as A from '../../actions';
 import { invoke } from '../../bridge';
 import { openClaudeScreen } from '../Overlays/ClaudeScreen';
@@ -26,17 +20,12 @@ import type { SplitMode } from '../../lib/panes';
 import { SPLIT_MODES } from '../../lib/panes';
 import { t } from '../../i18n/ru';
 import { formatAgo } from '../../lib/format';
-import { sessionStatus } from '../../lib/status';
-import { tabStatus, useTabInfo } from '../../lib/tabInfo';
 import { useConn } from '../../stores/conn';
 import { useData } from '../../stores/data';
 import { useTabs } from '../../stores/tabs';
 import { useUi } from '../../stores/ui';
-import { tabMenu } from '../menus';
 import { Button, IconButton, Kbd } from '../ui/Button';
-import { ContextMenu, DropdownMenu } from '../ui/Menu';
-import { AccountBadge } from '../ui/AccountBadge';
-import { StatusIcon } from '../ui/StatusIcon';
+import { DropdownMenu } from '../ui/Menu';
 
 function useNow(ms = 1000) {
   const [now, setNow] = useState(Date.now());
@@ -222,84 +211,13 @@ function SplitMenu() {
   );
 }
 
-function TabButton({
-  tab,
-  index,
-  active,
-  status,
-}: {
-  tab: Tab;
-  index: number;
-  active: boolean;
-  status: UiStatus;
-}) {
-  const info = useTabInfo(tab);
-  const title = info.title;
-  const accTip = info.account ? t.accounts.sessionAccount(info.account.name) : null;
-  const tip = [info.chatTitle, info.path, accTip, t.status[status] || status].filter(Boolean).join('\n');
-  return (
-    <ContextMenu items={() => tabMenu(tab)}>
-      <div
-        data-ui="titlebar.tab"
-        role="tab"
-        aria-selected={active}
-        data-tab={tab.session ?? tab.title}
-        title={tip}
-        draggable
-        onDragStart={(e) => e.dataTransfer.setData('text/x-cs-tab', String(index))}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          const from = Number(e.dataTransfer.getData('text/x-cs-tab'));
-          if (!Number.isNaN(from) && from !== index) useTabs.getState().move(from, index);
-        }}
-        onMouseDown={(e) => {
-          if (e.button === 1) {
-            e.preventDefault();
-            A.closeTab(tab.id);
-          }
-        }}
-        onClick={() => A.focusTab(tab.id)}
-        className={`no-drag group relative flex h-[31px] min-w-[120px] max-w-[220px] shrink-0 items-center gap-1.5 rounded-t-[6px] pl-2.5 pr-1.5 text-[13px] transition-colors duration-100 ${active ? 'bg-base font-medium text-fg' : 'text-muted hover:bg-hover hover:text-fg'} ${status === 'waiting' && !active ? 'text-fg' : ''}`}
-      >
-        {active && <span className="absolute inset-x-1.5 top-0 h-[2px] rounded-b bg-accent" />}
-        {tab.kind === 'tmux' ? (
-          <StatusIcon status={status} />
-        ) : tab.kind === 'lazygit' ? (
-          <GitBranch size={14} className="shrink-0 text-st-none" aria-hidden />
-        ) : (
-          <SquareTerminal size={14} className="shrink-0 text-st-none" aria-hidden />
-        )}
-        <span className="min-w-0 flex-1 truncate">{title}</span>
-        {info.account && accTip && <AccountBadge a={info.account} label={accTip} />}
-        <button
-          data-ui="titlebar.tab.close"
-          aria-label={t.actions.closeTab}
-          className={`rounded-[4px] p-0.5 text-muted hover:bg-selected hover:text-fg ${active ? 'opacity-70' : 'opacity-0 group-hover:opacity-70 focus-visible:opacity-100'} hover:!opacity-100`}
-          onClick={(e) => {
-            e.stopPropagation();
-            A.closeTab(tab.id);
-          }}
-        >
-          <X size={12} aria-hidden />
-        </button>
-      </div>
-    </ContextMenu>
-  );
-}
-
 export function TitleBar() {
-  const tabs = useTabs((s) => s.tabs);
-  const activeId = useTabs((s) => s.activeId);
-  const sessions = useData((d) => d.sessions);
-  const online = useConn((c) => c.state.kind === 'online');
   const [pop, setPop] = useState(false);
-  const stripRef = useRef<HTMLDivElement>(null);
-  const st = new Map(sessions.map((s) => [s.name, sessionStatus(s)]));
   const platform = window.cs?.platform ?? 'win32';
   return (
     <header
       data-ui-area="titlebar"
-      className="drag relative flex h-9 shrink-0 items-end border-b border-line bg-surface pl-2"
+      className="drag relative flex h-9 shrink-0 items-center justify-between bg-surface pl-2"
       style={{ paddingRight: platform === 'darwin' ? 8 : 140 }}
     >
       <div className="flex h-9 items-center gap-2 pr-2">
@@ -315,79 +233,6 @@ export function TitleBar() {
           <ConnDot />
         </button>
         {pop && <ConnPopover onClose={() => setPop(false)} />}
-      </div>
-      <div className="h-6 w-px self-center bg-line" />
-      <div
-        ref={stripRef}
-        role="tablist"
-        // empty space after the tabs moves the window; tabs and buttons are no-drag themselves
-        className="drag ml-1 flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto overflow-y-hidden"
-        style={{ scrollbarWidth: 'none' }}
-        onWheel={(e) => {
-          if (stripRef.current) stripRef.current.scrollLeft += e.deltaY;
-        }}
-      >
-        {tabs.map((tab, i) => (
-          <TabButton
-            key={tab.id}
-            tab={tab}
-            index={i}
-            active={tab.id === activeId}
-            status={tabStatus(tab, st, online)}
-          />
-        ))}
-        <div className="no-drag flex h-[30px] shrink-0 items-center">
-          <IconButton
-            data-ui="titlebar.newChat"
-            title={`${t.actions.newChat} (Ctrl+Shift+N)`}
-            onClick={() => A.newChatHere()}
-            disabled={!online}
-          >
-            <Plus size={15} aria-hidden />
-          </IconButton>
-          <DropdownMenu
-            trigger={
-              <button
-                data-ui="titlebar.newMenu"
-                className="no-drag -ml-1 rounded-[6px] p-1 text-muted hover:bg-hover hover:text-fg"
-                aria-label={t.actions.newTabMenu}
-                title={t.actions.newTabMenu}
-              >
-                <ChevronDown size={12} aria-hidden />
-              </button>
-            }
-            items={[
-              {
-                uiId: 'menu.new.chatDialog',
-                label: t.actions.newChatDots,
-                hint: 'Ctrl+Shift+T',
-                run: () => useUi.getState().set({ dialog: { kind: 'newChat' } }),
-              },
-              {
-                uiId: 'menu.new.shellHome',
-                label: t.actions.shellHome,
-                run: () => A.openTemp('shell', A.homeDir()),
-              },
-              {
-                uiId: 'menu.new.lazygit',
-                label: t.actions.lazygit,
-                hint: 'Ctrl+Shift+G',
-                disabled: !A.activeCwd(),
-                run: () => A.openTemp('lazygit', A.activeCwd() ?? A.homeDir()),
-              },
-              ...(tabs.length > 6
-                ? ([
-                    'sep',
-                    ...tabs.map((x) => ({
-                      uiId: 'menu.new.focusTab',
-                      label: x.title,
-                      run: () => A.focusTab(x.id),
-                    })),
-                  ] as const)
-                : []),
-            ]}
-          />
-        </div>
       </div>
       <div className="no-drag flex h-9 items-center gap-1 pl-2">
         <button
