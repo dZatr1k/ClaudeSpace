@@ -16,6 +16,8 @@ describe('statusLine', () => {
     expect(statusLine('waiting', new Date(2026, 10, 7, 9, 30).getTime(), now)).toBe(
       'ждёт ответа с вчера 09:30',
     );
+    expect(statusLine('shell', now - 125_000, now)).toBe('работает в фоне 2 мин');
+    expect(statusLine('shell', 0, now)).toBe('работает в фоне');
     expect(statusLine('idle', now - 1000, now)).toBe('простаивает');
     expect(statusLine('compacting', now, now)).toBe('compacting');
   });

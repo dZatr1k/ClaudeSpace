@@ -65,6 +65,14 @@ export function several(list: AccountList | null): boolean {
   return (list?.accounts.length ?? 0) > 1;
 }
 
+/**
+ * The status bar shows ccusage's estimate only when there is nothing better: one account and no real limits
+ * (BACKLOG 24). ccusage counts every account's chats together, they share ~/.claude/projects.
+ */
+export function needsUsageEstimate(list: AccountList | null, limits: Limits | null): boolean {
+  return !several(list) && !limits?.items.length;
+}
+
 const EMAIL = /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[^\s@<>"]{1,63}$/;
 export function validEmail(s: string): boolean {
   return EMAIL.test(s.trim());

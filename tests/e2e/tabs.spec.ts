@@ -63,7 +63,7 @@ test.beforeAll(() => {
     tmux('new-session', '-d', '-s', n, '-c', fh.alpha, "env PS1='vm:~$ ' bash --norc --noprofile");
   tmux('set', '-g', 'status', 'off');
   registerClaude('web-shop', '11111111-1111-4111-8111-111111111111', fh.alpha, 'busy');
-  registerClaude('web-shop-2', '22222222-2222-4222-8222-222222222222', fh.alpha, 'idle');
+  registerClaude('web-shop-2', '22222222-2222-4222-8222-222222222222', fh.alpha, 'shell');
   registerClaude('research', '33333333-3333-4333-8333-333333333333', fh.beta, 'waiting');
   writeFileSync(
     join(ud, 'settings.json'),
@@ -149,6 +149,8 @@ test('many tabs: own row, active tab in view, pinned buttons, list with the hidd
   await expect(tab('web-shop-2')).toContainText('Alpha· Моё название');
   await expect(tab('research')).toHaveText('Beta');
   await expect(list).not.toContainText(/\d/);
+  // two chats in Alpha: the project shows the one that works, not the one with only a background command
+  await expect(win.getByTestId('project-Alpha').getByRole('img')).toHaveAccessibleName('думает');
   await win.screenshot({ path: join(SHOTS, '47-tabs-many.png') });
   await win.evaluate(() => window.cs.invoke('settings.set', { appearance: { theme: 'light' } }));
   await expect.poll(() => win.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
@@ -183,6 +185,7 @@ test('many tabs: own row, active tab in view, pinned buttons, list with the hidd
   await expect(items).toHaveCount(NAMES.length);
   await expect(items.first()).toContainText('Alpha · Починка сборки');
   await expect(items.first()).toContainText('думает');
+  await expect(items.nth(1)).toContainText('работает в фоне');
   await expect(items.last()).toContainText('ждёт ответа');
   const menu = (await win.getByRole('menu').boundingBox())!;
   expect(menu.y + menu.height).toBeLessThanOrEqual(600);

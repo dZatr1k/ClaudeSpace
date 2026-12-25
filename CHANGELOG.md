@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.24
+App:
+- The VM no longer runs ccusage every five minutes when nothing shows its answer, that is with real subscription
+  limits in the status bar or with several accounts. A run read every transcript on the VM (gigabytes).
+- The «думает» icon turns in steps from one timer. As a CSS animation it made the window draw every frame of the
+  monitor for as long as any chat was working.
+- A new status, «работает в фоне»: Claude has finished its turn, and a background command it started still runs. Such
+  sessions used to show the raw word «shell», and /compact, /clear and /model were refused as if Claude were busy.
+  They stand right after the working ones in the list.
+- A session tab that could not open is tried again after a reconnect, without pressing «Повторить». A connection lost
+  while a tab was opening no longer leaves it with an error.
+- Quitting within half a second of a tab change keeps that change.
+- main.log keeps only the handshake, the login and failures of SSH. The rest was 97 % of the log.
+
+Agent:
+- Quick actions (/compact, /clear, /model) work while only a background command runs.
+- A project with several running chats shows the status of the most important one (waiting, working, background,
+  idle) and opens that session. It used to be whichever chat came last.
+
 ## 0.7.23
 App:
 - Images and files upload again when nine or more tabs are open, and a tenth tab opens. sshd allows ten sessions per

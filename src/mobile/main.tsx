@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useConn } from '../renderer/stores/conn';
 import { useData } from '../renderer/stores/data';
+import { startSpinner } from '../renderer/lib/spinner';
 import { App } from './App';
 import type { TurnDone } from '@shared/protocol';
 import { hasBridge, invoke, on, setBridge } from './bridge';
@@ -57,6 +58,7 @@ async function init() {
   }
   applyTheme();
   media.addEventListener('change', applyTheme);
+  startSpinner();
   wireHistory();
   if (hasBridge()) {
     const [settings, key, conn] = await Promise.all([

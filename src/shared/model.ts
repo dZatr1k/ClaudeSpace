@@ -1,7 +1,7 @@
 // Types shared by main and renderer (docs/DESIGN.md §8). The agent sends the same shapes (camelCase).
 
-export type ClaudeStatus = 'busy' | 'waiting' | 'idle' | (string & {}); // unknown values must not break the UI
-export type UiStatus = 'busy' | 'waiting' | 'idle' | 'none' | 'error' | 'offline';
+export type ClaudeStatus = 'busy' | 'waiting' | 'shell' | 'idle' | (string & {}); // unknown values must not break the UI
+export type UiStatus = 'busy' | 'waiting' | 'shell' | 'idle' | 'none' | 'error' | 'offline';
 
 export interface ClaudeProc {
   chatId: string;

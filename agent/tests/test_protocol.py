@@ -141,6 +141,9 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn('/compact', self.screen(name, '/compact'))
         self.ok('claude_send', {'chatId': fx.ID_CUSTOM, 'action': 'model', 'model': 'sonnet'})
         self.assertIn('/model sonnet', self.screen(name, '/model sonnet'))
+        # the turn is over and only a background command runs: the prompt is free as well
+        self.fh.register(pane_pid, fx.ID_CUSTOM, 'shell', f'{name}:@1.{pane_id}')
+        self.assertEqual(self.ok('claude_send', {'chatId': fx.ID_CUSTOM, 'action': 'compact'})['status'], 'shell')
         for bad in ({'chatId': fx.ID_CUSTOM, 'action': 'model', 'model': 'x; rm'},
                     {'chatId': fx.ID_CUSTOM, 'action': 'say', 'text': 'hi'},
                     {'chatId': fx.ID_CUSTOM, 'action': 'model'}):

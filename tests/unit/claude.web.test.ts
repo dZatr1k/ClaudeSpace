@@ -83,6 +83,12 @@ describe('Claude quick actions', () => {
     expect(sent()[2]).toEqual({ method: 'claude_send', params: { chatId: CHAT, action: 'clear' } });
   });
 
+  it('a background command after the turn leaves the prompt free: commands are sent', () => {
+    state('shell');
+    claudeAction('compact');
+    expect(sent()).toEqual([{ method: 'claude_send', params: { chatId: CHAT, action: 'compact' } }]);
+  });
+
   it('busy or asking for permission: only interrupt goes through', () => {
     for (const st of ['busy', 'waiting']) {
       invoke.mockClear();

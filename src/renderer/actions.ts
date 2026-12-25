@@ -278,12 +278,12 @@ export function renameSession(name: string): void {
 
 export function killSession(name: string): void {
   const s = useData.getState().sessions.find((x) => x.name === name);
-  const busy = s ? sessionStatus(s).raw === 'busy' : false;
+  const status = s ? sessionStatus(s).raw : null;
   useUi.getState().set({
     dialog: {
       kind: 'confirm',
       title: t.dialogs.killTitle(name),
-      danger: busy ? t.dialogs.killBusy : undefined,
+      danger: status === 'busy' ? t.dialogs.killBusy : status === 'shell' ? t.dialogs.killShell : undefined,
       confirm: t.actions.killSession,
       onConfirm: async () => {
         if (!requireOnline()) return;

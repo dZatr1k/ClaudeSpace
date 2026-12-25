@@ -61,6 +61,13 @@ def now_ms():
     return int(time.time() * 1000)
 
 
+def status_rank(status):
+    """Order in which a project shows its chats' statuses, as in the app (lib/status.ts); None = a session without
+    Claude, after any status."""
+    order = ('waiting', 'busy', 'shell', 'idle')
+    return order.index(status) if status in order else 9 if status is None else 8
+
+
 def agent_files(base=HERE):
     """Files that make up the agent (relative paths), as in MANIFEST.json."""
     out = ['askpass.py', 'csagent.py', 'limits.py', 'loginurl.py', 'openurl.py']
@@ -299,7 +306,10 @@ class Agent:
         for sid, info in self.open_info().items():
             d = proj_of.get(sid)
             if d and info['session']:
-                res[d] = (info['session'], info['status'])
+                cur = res.get(d)
+                # several chats in one project: the one that needs the user first, then the one that works
+                if not cur or status_rank(info['status']) < status_rank(cur[1]):
+                    res[d] = (info['session'], info['status'])
         return res
 
     def build_projects(self, git=True, st=None):
@@ -697,8 +707,9 @@ class Agent:
         if not pane or pane not in tmux.panes():
             raise AgentError('not_found', 'этот чат не запущен в tmux', {'chatId': chat})
         # typed text + Enter while Claude asks for permission would pick the first option (approve): commands only
-        # at the empty prompt of an idle Claude; Esc (interrupt) is safe in any state
-        if action != 'interrupt' and pr['status'] != 'idle':
+        # at the empty prompt: `idle`, or `shell` (the turn is over, a background command still runs). Esc (interrupt)
+        # is safe in any state
+        if action != 'interrupt' and pr['status'] not in ('idle', 'shell'):
             raise AgentError('busy', 'Claude сейчас занят: дождитесь ответа или прервите его', {'status': pr['status']})
         stashed = False
         try:

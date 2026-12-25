@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HIGH_WATER, LOW_WATER, TerminalManager, terminalCommand } from '../../src/main/terminals';
 import type { ExecChannel, ExecOptions, Transport } from '../../src/main/transport/types';
 
@@ -120,7 +120,10 @@ class FakeTransport extends EventEmitter implements Transport {
 }
 
 describe('TerminalManager', () => {
+  afterEach(() => void vi.useRealTimers());
+
   it('batches output, pauses above HIGH_WATER and resumes below LOW_WATER on acks', async () => {
+    vi.useFakeTimers(); // on a loaded machine the 8 ms batch could go out right before the check for a quiet spell
     const t = new FakeTransport();
     const got: number[] = [];
     const exits: string[] = [];
@@ -133,7 +136,7 @@ describe('TerminalManager', () => {
     const ch = t.last!.ch;
     for (let i = 0; i < 10; i++) ch.emit('data', Buffer.alloc(1000));
     expect(got).toEqual([1000]); // the first chunk after a quiet spell goes out at once (a key's echo)
-    await new Promise((r) => setTimeout(r, 30));
+    vi.advanceTimersByTime(30);
     expect(got).toEqual([1000, 9000]); // the rest of the burst: one batch
     ch.emit('data', Buffer.alloc(1));
     expect(got).toEqual([1000, 9000, 1]); // quiet again: no wait

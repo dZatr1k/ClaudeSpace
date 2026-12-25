@@ -16,7 +16,9 @@ import {
 } from './components/Terminal/controller';
 import { wireNotifications } from './notifier';
 import { wireAskpass } from './askpass';
+import { needsUsageEstimate } from './lib/accounts';
 import { wireSearch } from './lib/chatSearch';
+import { startSpinner } from './lib/spinner';
 import { useConn } from './stores/conn';
 import { usePcLink } from './stores/pclink';
 import { usePorts } from './stores/ports';
@@ -93,6 +95,7 @@ async function init() {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
   useData.getState().loadSnapshot(snap);
   useConn.getState().set(conn);
+  startSpinner();
   wireTerminals();
   wireNotifications();
   wireAskpass();
@@ -140,12 +143,14 @@ async function init() {
     }
   });
 
-  // usage for the status bar: on connect and every 5 minutes while the window is shown. ccusage reads every
-  // transcript on the VM (hundreds of MB), so a reconnect takes the agent's cached result if it is under 5 minutes
-  // old, and a hidden window (tray, minimized) asks nothing until it is shown again.
+  // ccusage's estimate for the status bar, asked only while the bar would show it (needsUsageEstimate): every run
+  // reads all the transcripts on the VM, gigabytes of them. On connect and every 5 minutes while the window is
+  // shown. A reconnect takes the agent's cached result if it is under 5 minutes old, and a hidden window (tray,
+  // minimized) asks nothing until it is shown again.
   const USAGE_EVERY = 5 * 60_000;
   const refreshUsage = (maxAge?: number) => {
-    if (useConn.getState().state.kind !== 'online') return;
+    const { accounts, limits } = useData.getState();
+    if (useConn.getState().state.kind !== 'online' || !needsUsageEstimate(accounts, limits)) return;
     agent('usage', maxAge === undefined ? {} : { maxAge }).then(
       (u) => useData.getState().setUsage(u),
       () => undefined,
@@ -156,31 +161,30 @@ async function init() {
   // agent for a minute, so the PC and the phone together ask at most once a minute. Every 2 minutes while shown.
   const LIMITS_EVERY = 2 * 60_000;
   // every account's limits (BACKLOG 23-24), one after another: each check is a limits.py process on the VM
-  let limitsRunning = false;
-  const refreshLimits = async () => {
-    if (useConn.getState().state.kind !== 'online' || limitsRunning) return;
-    limitsRunning = true;
-    try {
-      const list = await agent('accounts', {}).catch(() => null);
-      if (list) useData.getState().setAccounts(list);
-      const ids = (list ?? useData.getState().accounts)?.accounts.map((a) => a.id) ?? ['main'];
-      for (const id of ids) {
-        const l = await agent('limits', { maxAge: 60, account: id }).catch(() => null);
-        if (l) useData.getState().setLimits(l, id);
-      }
-    } finally {
-      limitsRunning = false;
+  let limitsRun: Promise<void> | null = null;
+  const readLimits = async () => {
+    const list = await agent('accounts', {}).catch(() => null);
+    if (list) useData.getState().setAccounts(list);
+    const ids = (list ?? useData.getState().accounts)?.accounts.map((a) => a.id) ?? ['main'];
+    for (const id of ids) {
+      const l = await agent('limits', { maxAge: 60, account: id }).catch(() => null);
+      if (l) useData.getState().setLimits(l, id);
     }
   };
+  const refreshLimits = (): Promise<void> => {
+    if (useConn.getState().state.kind !== 'online') return Promise.resolve();
+    limitsRun ??= readLimits().finally(() => {
+      limitsRun = null;
+    });
+    return limitsRun;
+  };
   const limitsStale = () => Date.now() - (useData.getState().limits?.checkedAt ?? 0) >= LIMITS_EVERY;
+  // limits first: they decide whether ccusage has to run at all
+  const refreshBoth = () => void refreshLimits().then(() => refreshUsage(USAGE_EVERY / 1000));
   useConn.subscribe((c, p) => {
-    if (c.state.kind === 'online' && p.state.kind !== 'online') {
-      refreshUsage(USAGE_EVERY / 1000);
-      void refreshLimits();
-    }
+    if (c.state.kind === 'online' && p.state.kind !== 'online') refreshBoth();
   });
-  refreshUsage(USAGE_EVERY / 1000);
-  void refreshLimits();
+  refreshBoth();
   setInterval(() => {
     if (!document.hidden) refreshUsage();
   }, USAGE_EVERY);

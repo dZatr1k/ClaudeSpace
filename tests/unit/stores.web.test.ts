@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { Chat, Session } from '../../src/shared/model';
 import { applyEvent } from '../../src/renderer/stores/data';
 import type { DataState } from '../../src/renderer/stores/data';
-import { sessionStatus, sortSessions, claudeUi, isUnknownStatus } from '../../src/renderer/lib/status';
+import {
+  atPrompt,
+  sessionStatus,
+  sortSessions,
+  claudeUi,
+  isUnknownStatus,
+} from '../../src/renderer/lib/status';
 
 const chat = (id: string, extra: Partial<Chat> = {}): Chat => ({
   id,
@@ -84,17 +90,33 @@ describe('status mapping', () => {
     expect(sessionStatus(sess('a', [])).ui).toBe('none');
   });
   it('unknown status values are shown as idle and flagged', () => {
-    expect(claudeUi('shell')).toBe('idle');
-    expect(isUnknownStatus('shell')).toBe(true);
+    expect(claudeUi('compacting')).toBe('idle');
+    expect(isUnknownStatus('compacting')).toBe(true);
     expect(isUnknownStatus('busy')).toBe(false);
   });
-  it('sort: waiting, busy, then by activity', () => {
+  it('shell (a background command after the turn) is a status of its own, between busy and idle', () => {
+    expect(claudeUi('shell')).toBe('shell');
+    expect(isUnknownStatus('shell')).toBe(false);
+    expect(sessionStatus(sess('a', ['idle', 'shell'])).ui).toBe('shell');
+    expect(sessionStatus(sess('a', ['shell', 'busy'])).ui).toBe('busy');
+    expect(['idle', 'shell', 'busy', 'waiting', 'compacting', null].map(atPrompt)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+  it('sort: waiting, busy, a background command, then by activity', () => {
     const list = sortSessions([
       sess('old', [], 1),
+      sess('idle', ['idle'], 5),
+      sess('back', ['shell'], 0),
       sess('busy', ['busy'], 0),
       sess('new', [], 9),
       sess('wait', ['waiting'], 0),
     ]);
-    expect(list.map((s) => s.name)).toEqual(['wait', 'busy', 'new', 'old']);
+    expect(list.map((s) => s.name)).toEqual(['wait', 'busy', 'back', 'new', 'idle', 'old']);
   });
 });

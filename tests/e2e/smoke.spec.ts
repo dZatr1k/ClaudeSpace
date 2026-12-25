@@ -113,9 +113,13 @@ test.beforeAll(async () => {
   mkdirSync(join(fh.home, 'fake-ccusage'), { recursive: true });
   for (const [k, v] of Object.entries({ daily, blocks, session: sessions }))
     writeFileSync(join(fh.home, 'fake-ccusage', `${k}.json`), JSON.stringify(v));
-  writeFileSync(join(fh.home, '.local', 'bin', 'ccusage'), `#!/bin/sh\ncat "$HOME/fake-ccusage/$1.json"\n`, {
-    mode: 0o755,
-  });
+  writeFileSync(
+    join(fh.home, '.local', 'bin', 'ccusage'),
+    `#!/bin/sh\necho "$1" >> "$HOME/fake-ccusage/calls"\ncat "$HOME/fake-ccusage/$1.json"\n`,
+    {
+      mode: 0o755,
+    },
+  );
   // subscription limits (BACKLOG 24): a fake login and a local stand-in for api.anthropic.com/api/oauth/usage
   // (limits.py honours CLAUDESPACE_LIMITS_URL only for http://127.0.0.1). The 5-hour window resets 45 minutes
   // before ccusage's block ends, as it does for real (BACKLOG 17): the «До сброса» tile must take the real time.
@@ -268,9 +272,20 @@ test('main window, sidebar, terminal, overlays, reconnect, restore', async () =>
   await expect(bar).toContainText('думает');
   await expect(bar.getByRole('button', { name: 'Сжать контекст' })).toBeDisabled();
   await expect(bar.getByRole('button', { name: 'Прервать' })).toBeVisible();
+  // the busy icon really turns (lib/spinner.ts, no CSS animation)
+  const angle = () =>
+    bar.locator('.anim-spin').evaluate((el) => [getComputedStyle(el).transform, el.getAnimations().length]);
+  const [was, animations] = await angle();
+  expect(animations).toBe(0);
+  await expect.poll(async () => (await angle())[0]).not.toBe(was);
   const reg = join(fh.home, '.claude', 'sessions', `${panePid}.json`);
   writeFileSync(reg, readFileSync(reg, 'utf8').replace('"status":"busy"', '"status":"idle"'));
   await expect(bar).toContainText('простаивает', { timeout: 5000 });
+  await expect(bar.getByRole('button', { name: 'Прервать' })).toHaveCount(0);
+  // the turn is over, a background command still runs: a status of its own, the prompt is free
+  writeFileSync(reg, readFileSync(reg, 'utf8').replace('"status":"idle"', '"status":"shell"'));
+  await expect(bar).toContainText('работает в фоне', { timeout: 5000 });
+  await expect(win.getByTestId('session-Alpha')).toContainText('работает в фоне');
   await expect(bar.getByRole('button', { name: 'Прервать' })).toHaveCount(0);
   await bar.getByRole('button', { name: 'Сжать контекст' }).click();
   await expect(win.locator('.xterm-rows').first()).toContainText('/compact', { timeout: 5000 });
@@ -278,6 +293,8 @@ test('main window, sidebar, terminal, overlays, reconnect, restore', async () =>
   await expect(win.getByRole('dialog')).toContainText('Начать разговор заново?');
   await win.screenshot({ path: join(SHOTS, '18-claude-bar.png') });
   await win.keyboard.press('Escape');
+  writeFileSync(reg, readFileSync(reg, 'utf8').replace('"status":"shell"', '"status":"idle"'));
+  await expect(bar).toContainText('простаивает', { timeout: 5000 });
   // «Прикрепить»: the system file dialog -> any file type lands in the VM cache, its path is typed into the chat
   const pc = mkdtempSync(join(tmpdir(), 'cs-pc-'));
   writeFileSync(join(pc, 'notes.md'), '# notes');
@@ -553,6 +570,8 @@ test('main window, sidebar, terminal, overlays, reconnect, restore', async () =>
   await expect(usageBtn).toHaveAccessibleName('5 ч: 34% · неделя: 81%');
   await expect(usageBtn.locator('[data-limit="5 ч"]')).toHaveText('5 ч34%');
   await expect(usageBtn.locator('[data-limit="неделя"]')).toHaveText('неделя81%');
+  // the status bar has real limits, so nothing ran ccusage until its own screen opens
+  expect(existsSync(join(fh.home, 'fake-ccusage', 'calls'))).toBe(false);
   await usageBtn.click();
   const lim = win.getByTestId('usage-limits');
   await expect(lim).toContainText('Max 5x');
@@ -691,9 +710,12 @@ test('main window, sidebar, terminal, overlays, reconnect, restore', async () =>
   await win.getByRole('button', { name: 'Подключить снова' }).click();
   await expect(win.locator('[data-term-state="live"]')).toBeVisible({ timeout: 10_000 });
 
-  // debug drop: offline overlay, then automatic reconnect + reattach
+  // debug drop: offline overlay over the text that was there, then automatic reconnect + reattach
+  const rows = win.locator('.xterm-rows').first();
+  await expect(rows).toContainText('notes.md', { timeout: 10_000 }); // `live` comes before tmux redraws
   await win.evaluate(() => window.cs.invoke('conn.debugDrop'));
   await expect(win.getByText('Нет связи с VM').first()).toBeVisible({ timeout: 10_000 });
+  await expect(rows).toContainText('notes.md');
   await win.waitForTimeout(250); // let the state card finish its entry motion (DESIGN §5.6)
   await win.screenshot({ path: join(SHOTS, '08-offline.png') });
   await expect(win.locator('[data-term-state="live"]')).toBeVisible({ timeout: 30_000 });

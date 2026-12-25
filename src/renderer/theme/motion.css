@@ -1,9 +1,4 @@
 /* Motion (DESIGN §5.6), shared by the desktop renderer and the phone app (src/mobile). */
-@keyframes cs-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @keyframes cs-pulse {
   50% {
     opacity: 0.4;
@@ -58,8 +53,9 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* lib/spinner.ts turns it in steps: an endless CSS animation redraws the window on every monitor refresh */
   .anim-spin {
-    animation: cs-spin 1.2s linear infinite;
+    transform: rotate(var(--spin, 0deg));
   }
   /* waiting: three pulses when the status starts, then steady (no endless blinking) */
   .anim-pulse {

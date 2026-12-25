@@ -19,6 +19,7 @@ export const ru = {
   status: {
     busy: 'думает',
     waiting: 'ждёт ответа',
+    shell: 'работает в фоне',
     idle: 'простаивает',
     none: '',
     error: 'ошибка',
@@ -486,6 +487,7 @@ export const ru = {
   dialogs: {
     killTitle: (s: string) => `Закрыть сессию «${s}» и всё, что в ней запущено?`,
     killBusy: 'Claude сейчас работает в этой сессии',
+    killShell: 'Claude запустил здесь фоновую команду, она ещё не закончилась',
     renameSession: 'Переименовать сессию',
     renameChat: 'Переименовать чат',
     renameChatHint: 'Пустое поле вернёт исходное название. Сам транскрипт не меняется.',

@@ -5,7 +5,7 @@ import type { ClaudeProc } from '@shared/model';
 import type { ClaudeModel } from '@shared/protocol';
 import { agent } from '../bridge';
 import { t } from '../i18n/ru';
-import { primaryClaude } from './status';
+import { atPrompt, primaryClaude } from './status';
 import { useConn } from '../stores/conn';
 import { useData } from '../stores/data';
 import { activeTab } from '../stores/tabs';
@@ -23,7 +23,7 @@ export function activeClaude(): ClaudeProc | null {
 }
 
 export const canInterrupt = (c: ClaudeProc | null) => c?.status === 'busy' || c?.status === 'waiting';
-export const canCommand = (c: ClaudeProc | null) => c?.status === 'idle';
+export const canCommand = (c: ClaudeProc | null) => atPrompt(c?.status);
 
 async function send(params: Parameters<typeof agent<'claude_send'>>[1]): Promise<void> {
   try {

@@ -18,7 +18,7 @@ import { CLAUDE_MODELS } from '@shared/protocol';
 import type { ClaudeProc, Session } from '@shared/model';
 import { StatusIcon } from '../../renderer/components/ui/StatusIcon';
 import { t } from '../../renderer/i18n/ru';
-import { claudeUi, isUnknownStatus, primaryClaude, statusLine } from '../../renderer/lib/status';
+import { atPrompt, claudeUi, isUnknownStatus, primaryClaude, statusLine } from '../../renderer/lib/status';
 import { useData } from '../../renderer/stores/data';
 import { sessionTitle } from '../actions';
 import { agent, invoke } from '../bridge';
@@ -43,7 +43,7 @@ import {
 import { Button, IconButton, Sheet, SheetItem } from '../ui';
 
 const canInterrupt = (c: ClaudeProc | null) => c?.status === 'busy' || c?.status === 'waiting';
-const canCommand = (c: ClaudeProc | null) => c?.status === 'idle';
+const canCommand = (c: ClaudeProc | null) => atPrompt(c?.status);
 
 async function send(params: Parameters<typeof agent<'claude_send'>>[1]): Promise<void> {
   const app = useApp.getState();

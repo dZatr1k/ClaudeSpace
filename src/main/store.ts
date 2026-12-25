@@ -50,6 +50,8 @@ export class Store {
   private settingsCache: Settings;
   private snapTimer: NodeJS.Timeout | null = null;
   private wsTimer: NodeJS.Timeout | null = null;
+  /** saved by the renderer, not on disk yet */
+  private wsPending: Workspace | null = null;
 
   constructor(
     private readonly dir: string,
@@ -74,6 +76,7 @@ export class Store {
   }
 
   workspace(): Workspace | null {
+    if (this.wsPending) return this.wsPending; // newer than the file
     const w = readJson(this.path('workspace.json'));
     return validWorkspace(w) ? w : null;
   }
@@ -87,10 +90,18 @@ export class Store {
       tabs: w.tabs.filter((t) => t.kind === 'tmux').slice(0, 50),
       window: w.window ?? prev?.window ?? null,
     };
+    this.wsPending = clean;
     if (this.wsTimer) clearTimeout(this.wsTimer);
-    const write = () => atomicWrite(this.path('workspace.json'), JSON.stringify(clean, null, 2));
-    if (delayMs <= 0) write();
-    else this.wsTimer = setTimeout(write, delayMs);
+    if (delayMs <= 0) this.writeWorkspace();
+    else this.wsTimer = setTimeout(() => this.writeWorkspace(), delayMs);
+  }
+
+  private writeWorkspace(): void {
+    if (this.wsTimer) clearTimeout(this.wsTimer);
+    this.wsTimer = null;
+    const w = this.wsPending;
+    this.wsPending = null;
+    if (w) atomicWrite(this.path('workspace.json'), JSON.stringify(w, null, 2));
   }
 
   patchWindow(bounds: Workspace['window']): void {
@@ -108,7 +119,8 @@ export class Store {
       },
       window: null,
     };
-    atomicWrite(this.path('workspace.json'), JSON.stringify({ ...w, window: bounds }, null, 2));
+    this.wsPending = { ...w, window: bounds };
+    this.writeWorkspace();
   }
 
   snapshot(): Snapshot | null {
@@ -124,10 +136,8 @@ export class Store {
     );
   }
 
+  /** on quit: write what still waits for its delay. The snapshot is only a cache, the next start gets a new one. */
   flush(): void {
-    if (this.wsTimer) {
-      clearTimeout(this.wsTimer);
-      this.wsTimer = null;
-    }
+    this.writeWorkspace();
   }
 }

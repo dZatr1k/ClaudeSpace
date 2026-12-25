@@ -393,6 +393,8 @@ function ack(h: TermHandle, n: number) {
 }
 
 const opening = new Set<string>();
+/** grows with every lost connection: tells an answer of the current connection from a late one */
+let connEpoch = 0;
 
 /** Open (or re-open) the PTY channel of a tab. tmux tabs: xterm.reset() + attach (tmux redraws everything). */
 export async function openChannel(tabId: string): Promise<void> {
@@ -405,6 +407,8 @@ export async function openChannel(tabId: string): Promise<void> {
     return;
   }
   opening.add(tabId);
+  const epoch = connEpoch;
+  let lost = false;
   upd(tabId, { term: 'connecting', error: undefined, exitCode: undefined });
   h.term.reset();
   const { cols, rows } = safeFit(h);
@@ -424,12 +428,16 @@ export async function openChannel(tabId: string): Promise<void> {
         setTimeout(() => r({ ok: false, error: 'timeout' }), 10_000),
       ),
     ]);
-    if (res.ok) {
+    if (!res.ok && res.error === 'timeout') void invoke('term.close', { tabId });
+    if (epoch !== connEpoch || useConn.getState().state.kind !== 'online') {
+      // the connection was lost while the tab was opening: the answer is about the old one
+      upd(tabId, { term: 'offline' });
+      lost = true;
+    } else if (res.ok) {
       upd(tabId, { term: 'live' });
       if (useTabs.getState().activeId === tabId) h.term.focus();
       void invoke('term.resize', { tabId, cols: h.term.cols, rows: h.term.rows });
     } else {
-      if (res.error === 'timeout') void invoke('term.close', { tabId });
       upd(tabId, {
         term: 'error',
         error: res.error === 'timeout' ? 'Подключение не удалось за 10 с' : res.error,
@@ -438,6 +446,9 @@ export async function openChannel(tabId: string): Promise<void> {
   } finally {
     opening.delete(tabId);
   }
+  // back online already: reattachAll passed this tab by while it was still in `opening`
+  const now = tabOf(tabId);
+  if (lost && now && useData.getState().sessionsSynced) reattach(now);
 }
 
 async function onExit(tabId: string, code: number | null) {
@@ -480,6 +491,7 @@ export function wireTerminals(): void {
   useConn.subscribe((s) => {
     const online = s.state.kind === 'online';
     if (wasOnline && !online) {
+      connEpoch++;
       useData.getState().markStale();
       const { tabs, update } = useTabs.getState();
       for (const t of tabs)
@@ -497,19 +509,23 @@ export function wireTerminals(): void {
 }
 
 export function reattachAll(): void {
+  for (const tab of useTabs.getState().tabs) reattach(tab);
+}
+
+function reattach(tab: Tab): void {
   if (useConn.getState().state.kind !== 'online') return;
-  const names = new Set(useData.getState().sessions.map((s) => s.name));
-  const { tabs, update } = useTabs.getState();
-  for (const t of tabs) {
-    if (t.term !== 'offline' && t.term !== 'connecting') continue;
-    if (t.kind === 'tmux') {
-      if (t.session && names.has(t.session)) void openChannel(t.id);
-      else update(t.id, { term: 'ended' });
-    } else if (handles.get(t.id)?.received) {
-      update(t.id, { term: 'exited', exitCode: null, error: 'обрыв связи' });
-    } else {
-      void openChannel(t.id);
-    }
+  // a tmux tab that could not open is tried again with every new connection: attaching has no side effects
+  const again =
+    tab.term === 'offline' || tab.term === 'connecting' || (tab.term === 'error' && tab.kind === 'tmux');
+  if (!again) return;
+  const { update } = useTabs.getState();
+  if (tab.kind === 'tmux') {
+    if (useData.getState().sessions.some((s) => s.name === tab.session)) void openChannel(tab.id);
+    else update(tab.id, { term: 'ended' });
+  } else if (handles.get(tab.id)?.received) {
+    update(tab.id, { term: 'exited', exitCode: null, error: 'обрыв связи' });
+  } else {
+    void openChannel(tab.id);
   }
 }
 

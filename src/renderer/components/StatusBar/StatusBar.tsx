@@ -1,6 +1,6 @@
 import { Cpu, Gauge, MessageCircleQuestion, Stethoscope, TriangleAlert, UserRound } from 'lucide-react';
 import * as A from '../../actions';
-import { accountName, limitsLine, several } from '../../lib/accounts';
+import { accountName, limitsLine, needsUsageEstimate, several } from '../../lib/accounts';
 import { AccountBadge } from '../ui/AccountBadge';
 import { LimitMeter } from '../ui/LimitMeter';
 import { DropdownMenu } from '../ui/Menu';
@@ -43,9 +43,9 @@ export function StatusBar() {
           : '';
   const dColor =
     dLevel === 'error' ? 'text-st-error' : dLevel === 'warn' ? 'text-st-waiting' : 'text-st-idle';
-  const block = usage?.block;
   // real subscription limits when the agent could read them (BACKLOG 24), else ccusage's estimate of the window
   const lim = statusLimits(limits);
+  const block = needsUsageEstimate(accounts, limits) ? usage?.block : null;
   const limColor =
     lim?.severity === 'critical'
       ? 'font-medium text-st-error'
@@ -150,8 +150,7 @@ export function StatusBar() {
               <LimitMeter key={b.label} b={b} />
             ))}
           </span>
-        ) : block && !manyAccounts ? (
-          // ccusage counts every account's chats (they share ~/.claude/projects): no estimate when there are several
+        ) : block ? (
           t.statusBar.usageWindow(formatTokens(block.tokens), formatLeft(block.leftMin))
         ) : manyAccounts ? (
           t.accounts.noLimits

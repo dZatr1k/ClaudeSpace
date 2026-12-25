@@ -2,6 +2,7 @@ import {
   Circle,
   CircleAlert,
   CircleDashed,
+  CircleDot,
   LoaderCircle,
   MessageCircleQuestion,
   SquareTerminal,
@@ -13,6 +14,7 @@ import { t } from '../../i18n/ru';
 const COLOR: Record<UiStatus, string> = {
   busy: 'text-st-busy',
   waiting: 'text-st-waiting',
+  shell: 'text-st-busy',
   idle: 'text-st-idle',
   none: 'text-st-none',
   error: 'text-st-error',
@@ -49,6 +51,9 @@ export function StatusIcon({
       break;
     case 'waiting':
       icon = <MessageCircleQuestion {...p} className={`${cls} anim-pulse`} />;
+      break;
+    case 'shell': // the dot of idle in the ring of busy: Claude is free, its command still runs
+      icon = <CircleDot {...p} />;
       break;
     case 'idle':
       icon = <Circle {...p} fill="currentColor" size={size - 5} />;

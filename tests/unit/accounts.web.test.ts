@@ -18,6 +18,7 @@ import {
   validMark,
   limitsLine,
   loginNote,
+  needsUsageEstimate,
   several,
   validEmail,
 } from '../../src/renderer/lib/accounts';
@@ -189,6 +190,13 @@ describe('account rows', () => {
     expect(duplicateOf(list, list.accounts[0]!)).toBeNull();
     expect(several(list)).toBe(true);
     expect(several({ current: 'main', accounts: [acc({})] })).toBe(false);
+    // ccusage runs only for one account without real limits: nothing else shows its answer
+    const one: AccountList = { current: 'main', accounts: [acc({})] };
+    const real = { items: [{ kind: 'session' }] } as unknown as Limits;
+    expect(needsUsageEstimate(one, null)).toBe(true);
+    expect(needsUsageEstimate(null, { items: [] } as unknown as Limits)).toBe(true);
+    expect(needsUsageEstimate(one, real)).toBe(false);
+    expect(needsUsageEstimate(list, null)).toBe(false);
     expect(validEmail('a@b.co')).toBe(true);
     expect(validEmail('a@b')).toBe(false);
   });

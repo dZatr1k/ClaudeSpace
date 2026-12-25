@@ -6,10 +6,19 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { applySettingsPatch, defaultSettings, parseSettings } from '../../src/shared/settings';
 import { Store } from '../../src/main/store';
-import { backoffDelay } from '../../src/main/connection';
+import { backoffDelay, keepSshLine } from '../../src/main/connection';
 import { launchRdp, vscodeFolderUri } from '../../src/main/launch';
 import { listHosts, resolveHost } from '../../src/main/ssh/config';
 import { validateParams } from '../../src/shared/protocol';
+
+const defaultLayout = {
+  sidebarWidth: 280,
+  sidebarOpen: true,
+  rightWidth: 360,
+  rightOpen: true,
+  rightTab: 'info' as const,
+  sidebarTab: 'projects' as const,
+};
 
 describe('settings', () => {
   it('defaults per platform', () => {
@@ -101,6 +110,72 @@ describe('settings', () => {
     writeFileSync(join(dir, 'workspace.json'), '{"version":2}');
     expect(st.workspace()).toBeNull();
     rmSync(dir, { recursive: true });
+  });
+  it('quitting right after a tab change keeps both the tabs and the window bounds', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cs-store-'));
+    const st = new Store(dir, 'win32');
+    const tab = (id: string) => ({
+      id,
+      kind: 'tmux' as const,
+      session: id,
+      chatId: null,
+      cwd: '/x',
+      title: id,
+    });
+    const save = (ids: string[]) =>
+      st.saveWorkspace({
+        version: 1,
+        tabs: ids.map(tab),
+        activeTabId: ids[0] ?? null,
+        layout: defaultLayout,
+        window: null,
+      });
+    const onDisk = () => new Store(dir, 'win32').workspace();
+    const bounds = { x: 5, y: 6, width: 900, height: 600, maximized: false };
+    save(['a']);
+    st.flush();
+    save(['a', 'b']);
+    expect(onDisk()?.tabs.map((t) => t.id)).toEqual(['a']); // still waits for its delay
+    // what main does on quit: the bounds first, then flush
+    st.patchWindow(bounds);
+    st.flush();
+    expect(onDisk()?.tabs.map((t) => t.id)).toEqual(['a', 'b']);
+    expect(onDisk()?.window).toEqual(bounds);
+    save(['b']);
+    st.flush();
+    expect(onDisk()?.tabs.map((t) => t.id)).toEqual(['b']);
+    expect(onDisk()?.window).toEqual(bounds);
+    rmSync(dir, { recursive: true });
+  });
+});
+
+describe('ssh2 debug lines in main.log', () => {
+  it('keeps the handshake, the login and failures', () => {
+    for (const m of [
+      'Client: Trying vm on port 22 ...',
+      'Socket error: read ECONNRESET',
+      'Handshake completed',
+      'Handshake: (local) KEX method: curve25519-sha256',
+      'Inbound: Received USERAUTH_SUCCESS',
+      'Outbound: Sending DISCONNECT (11)',
+      'Inbound: CHANNEL_OPEN_FAILURE (r:9)',
+      'no more sessions on this connection, opening an extra one',
+    ])
+      expect(keepSshLine(m), m).toBe(true);
+  });
+  it('drops the lines of a working connection and anything with a secret', () => {
+    for (const m of [
+      'Outbound: Sending CHANNEL_REQUEST (r:3, window-change)',
+      'Outbound: Sending CHANNEL_DATA (r:3, 12)',
+      'Inbound: CHANNEL_WINDOW_ADJUST (r:3, 4096)',
+      'Inbound: CHANNEL_OPEN (s:1, forwarded-tcpip)',
+      'Inbound: GLOBAL_REQUEST (hostkeys-00@openssh.com)',
+      'Outbound: Sending GLOBAL_REQUEST (keepalive@openssh.com)',
+      'Inbound: REQUEST_SUCCESS',
+      'SFTP: Outbound: Buffered WRITE (id:4)',
+      'Inbound: Received USERAUTH_FAILURE (publickey,password)',
+    ])
+      expect(keepSshLine(m), m).toBe(false);
   });
 });
 
