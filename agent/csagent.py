@@ -44,7 +44,7 @@ SLOW = {'usage', 'doctor', 'system', 'project_preview', 'session_preview', 'mosh
         'create_project', 'project_move', 'project_busy', 'winfs_mount', 'winfs_unmount', 'pc_tunnel_status', 'pc_tunnel_reclaim', 'askpass_enable',
         'fs_list', 'fs_read', 'git_status', 'git_diff', 'git_log', 'git_show', 'claude_send',
         'claude_config', 'claude_doc_write', 'git_worktrees', 'worktree_create', 'worktree_remove',
-        'usage_report', 'limits', 'accounts', 'account_create', 'account_login', 'account_login_code',
+        'usage_report', 'usage_window', 'limits', 'accounts', 'account_create', 'account_login', 'account_login_code',
         'account_login_open', 'account_login_wait', 'account_remove', 'account_edit'}
 TUNNEL_PORT = 2222
 CLAUDE_ACTION_RE = re.compile(r'^(interrupt|compact|clear|model)$')
@@ -212,7 +212,8 @@ class Agent:
             'fs_download_source': self.m_fs_download_source,
             'git_status': self.m_git_status, 'git_diff': self.m_git_diff, 'git_log': self.m_git_log,
             'git_show': self.m_git_show,
-            'claude_send': self.m_claude_send, 'usage_report': self.m_usage_report, 'limits': self.m_limits,
+            'claude_send': self.m_claude_send, 'usage_report': self.m_usage_report,
+            'usage_window': self.m_usage_window, 'limits': self.m_limits,
             'pane_scroll': self.m_pane_scroll,
             'git_worktrees': self.m_git_worktrees, 'worktree_create': self.m_worktree_create,
             'worktree_remove': self.m_worktree_remove,
@@ -950,8 +951,10 @@ class Agent:
 
     def m_usage_report(self, p):
         days = p_int(p, 'days', 7, 1, 30)
-        chat_project = {c['sid']: c.get('cwd') for c in chats.load_index() if c.get('cwd')}
-        return usage.report(days, chat_project, p_int(p, 'maxAge', 120, 0, 86400))
+        return usage.report(days, chats.load_index(), p_int(p, 'maxAge', 120, 0, 86400))
+
+    def m_usage_window(self, p):
+        return usage.window(p_int(p, 'maxAge', 120, 0, 86400))
 
     def m_doctor(self, p):
         return doctor.full() if p_bool(p, 'full', False) else doctor.quick_model()

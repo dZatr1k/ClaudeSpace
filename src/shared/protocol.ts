@@ -122,6 +122,7 @@ export const methodSchemas = {
       maxAge: z.number().int().min(0).max(86400).optional(),
     })
     .strict(),
+  usage_window: z.object({ maxAge: z.number().int().min(0).max(86400).optional() }).strict(),
   doctor: z.object({ full: z.boolean().optional() }).strict(),
   system: z.object({ top: z.boolean().optional() }).strict(),
   mosh_list: empty,
@@ -269,6 +270,7 @@ export interface MethodResults {
   account_edit: AccountList;
   account_remove: AccountList;
   usage_report: UsageReport;
+  usage_window: UsageWindow;
   doctor: Doctor;
   system: SystemStats;
   mosh_list: { servers: { pid: number; ageSec: number; current: boolean }[] };
@@ -385,19 +387,12 @@ export interface WinfsMount {
   client?: string | null;
 }
 
-/** «Расход» charts (cclib/usage.py build_report): tokens include cache reads, as ccusage counts them */
+/** «Расход» charts (cclib/usage.py report): tokens include cache reads, as ccusage counts them */
 export interface UsageDay {
   day: string;
   tokens: number;
   costUsd: number;
   models: Record<string, number>;
-}
-export interface UsageBlock {
-  start: number;
-  end: number;
-  tokens: number;
-  costUsd: number;
-  active: boolean;
 }
 export type UsageReport =
   | {
@@ -413,22 +408,27 @@ export type UsageReport =
         chats: number;
       }[];
       models: { name: string; tokens: number; costUsd: number }[];
-      blocks: UsageBlock[];
-      active:
-        | (UsageBlock & {
-            tpm: number | null;
-            costPerHour: number | null;
-            leftMin: number;
-            projectedTokens: number | null;
-            projectedCostUsd: number | null;
-            models: string[];
-          })
-        | null;
       totalTokens: number;
       totalCostUsd: number;
       at: number;
     }
   | { ok: false; days: number; error: string; at: number };
+
+/** the current 5-hour window by ccusage (cclib/usage.py window); active null = nothing was asked in the last 5 h */
+export interface UsageBlock {
+  start: number;
+  end: number;
+  tokens: number;
+  costUsd: number;
+  tpm: number | null;
+  costPerHour: number | null;
+  leftMin: number;
+  projectedTokens: number | null;
+  projectedCostUsd: number | null;
+  models: string[];
+}
+export type UsageWindow =
+  { ok: true; active: UsageBlock | null; at: number } | { ok: false; error: string; at: number };
 
 /** a linked worktree of a repo (not the main checkout); ours = under .claude/worktrees; dirty = changed files */
 export interface GitWorktree {
@@ -516,7 +516,9 @@ export interface ClaudeConfig {
 
 /** Request timeouts (ms): 10 s, long ones 30–60 s (DESIGN §9 rpc.ts). */
 export function methodTimeout(m: Method): number {
-  if (m === 'doctor' || m === 'usage') return 60_000;
+  if (m === 'doctor' || m === 'usage' || m === 'usage_report') return 60_000;
+  // once per window ccusage reads every transcript, about a minute on a busy VM
+  if (m === 'usage_window') return 120_000;
   if (m === 'winfs_mount') return 45_000;
   // the agent waits up to 60 s for Claude Code to take the code, 25 s for the sign-in link
   if (m === 'account_login_code') return 75_000;
@@ -534,7 +536,6 @@ export function methodTimeout(m: Method): number {
     m === 'project_busy' ||
     m === 'system' ||
     m === 'worktree_create' ||
-    m === 'usage_report' ||
     m === 'limits' ||
     m === 'worktree_remove'
   )

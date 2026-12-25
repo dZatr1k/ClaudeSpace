@@ -13,7 +13,10 @@ import type {
   SystemStats,
   Usage,
 } from '@shared/model';
-import type { VmPort } from '@shared/protocol';
+import type { UsageReport, UsageWindow, VmPort } from '@shared/protocol';
+
+export type UsageOk = Extract<UsageReport, { ok: true }>;
+export type WindowOk = Extract<UsageWindow, { ok: true }>;
 
 export interface DataState {
   sessions: Session[];
@@ -24,6 +27,9 @@ export interface DataState {
   system: SystemStats | null;
   doctor: DoctorWarning | null;
   usage: Usage | null;
+  /** the last answers of the «Расход» screen: it opens with them and asks for new ones */
+  usageReports: Partial<Record<number, UsageOk>>;
+  usageWindow: WindowOk | null;
   /** subscription limits of the current account (agent limits, BACKLOG 24) */
   limits: Limits | null;
   /** limits of every account by id (BACKLOG 23) */
@@ -45,6 +51,8 @@ interface DataStore extends DataState {
   apply(event: string, data: unknown): void;
   markStale(): void;
   setUsage(u: Usage): void;
+  setUsageReport(r: UsageOk): void;
+  setUsageWindow(w: WindowOk): void;
   /** limits of one account; without an id: the current one */
   setLimits(l: Limits, account?: string): void;
   setAccounts(a: AccountList): void;
@@ -91,6 +99,8 @@ export const useData = create<DataStore>((set) => ({
   system: null,
   doctor: null,
   usage: null,
+  usageReports: {},
+  usageWindow: null,
   limits: null,
   limitsBy: {},
   accounts: null,
@@ -124,6 +134,8 @@ export const useData = create<DataStore>((set) => ({
     }),
   markStale: () => set({ stale: true, staleAt: Date.now(), sessionsSynced: false }),
   setUsage: (u) => set({ usage: u }),
+  setUsageReport: (r) => set((st) => ({ usageReports: { ...st.usageReports, [r.days]: r } })),
+  setUsageWindow: (w) => set({ usageWindow: w }),
   setLimits: (l, account) =>
     set((st) => {
       const id = account ?? currentAccount(st);

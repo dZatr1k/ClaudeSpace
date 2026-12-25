@@ -16,7 +16,7 @@ import os
 import re
 import subprocess
 
-from . import accounts, chats, groups, paths, projects, tmux
+from . import accounts, chats, groups, paths, projects, tmux, usage
 from .paths import safe_open
 
 
@@ -263,6 +263,8 @@ def move_chats(rs, rd):
                 warnings.append(f'часть файлов осталась в {paths.short_path(src_dir)}')
         except OSError as e:
             warnings.append(f'{paths.short_path(src_dir)}: {e.strerror or e}')
+    usage.move_folders({os.path.basename(s): os.path.basename(d) for s, d in old_dirs
+                        if s != d and not os.path.isdir(s)})
     return moved, warnings
 
 

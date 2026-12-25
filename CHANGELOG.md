@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.25
+App:
+- «Расход» opens at once with the last numbers and refreshes them. The charts do not wait for the 5-hour window, and
+  a failed refresh says why instead of leaving old numbers without a word.
+
+Agent:
+- Usage of the days before yesterday is read once and kept (`usage-days.json`), so a refresh reads only the
+  transcripts written since yesterday: 7 days take 1.4 s on 3.5 GB of transcripts. A new ccusage version, with its
+  prices, reads the days again. The days follow a project that was renamed or moved.
+- The current 5-hour window is read in full once, then only from the transcripts written since it began. `ccusage
+  blocks` always reads everything: up to a minute on a busy VM, longer than the agent waited.
+- The charts count Claude Code only (`ccusage claude daily`), without other agents ccusage knows. A project's usage
+  goes by its transcript folder.
+
 ## 0.7.24
 App:
 - The VM no longer runs ccusage every five minutes when nothing shows its answer, that is with real subscription

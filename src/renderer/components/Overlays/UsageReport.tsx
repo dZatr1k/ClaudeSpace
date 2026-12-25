@@ -1,11 +1,11 @@
 // «Расход»: the subscription limits (what /usage in Claude Code shows), the current 5-hour window (tokens, time to
 // reset, pace, projection) and the period's usage by day, project and model. One measure (tokens), one hue; values in
 // text tokens, the bar only carries magnitude. A limit's bar turns yellow or red only with a warning sign next to it.
-// Data: agent limits (limits.py, cached 1 min, BACKLOG 24) and usage_report (ccusage daily --breakdown, session,
-// blocks; cached 2 min).
+// Data: agent limits (limits.py, cached 1 min, BACKLOG 24), usage_report (days before yesterday are kept on the VM) and
+// usage_window (ccusage blocks), both cached 2 min. The last answers stay in the store: the screen opens with them.
 import { CircleAlert, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { UsageDay, UsageReport as Report } from '@shared/protocol';
+import type { UsageDay } from '@shared/protocol';
 import { agent } from '../../bridge';
 import { t } from '../../i18n/ru';
 import { axisTokens, formatModel, formatTokens } from '../../lib/format';
@@ -19,7 +19,7 @@ import {
   type ShownLimit,
 } from '../../lib/limits';
 import { useConn } from '../../stores/conn';
-import { currentAccount, useData } from '../../stores/data';
+import { currentAccount, useData, type UsageOk } from '../../stores/data';
 import { accountName, several } from '../../lib/accounts';
 import { Button } from '../ui/Button';
 
@@ -65,15 +65,31 @@ function Tile({
   );
 }
 
-function Window({ r }: { r: Extract<Report, { ok: true }> }) {
-  const a = r.active;
+/** why the numbers below are not fresh */
+function Problem({ text }: { text: string }) {
+  return (
+    <p className="mb-2 flex items-start gap-1.5 text-[12px] leading-snug text-st-waiting" role="status">
+      <TriangleAlert size={13} className="mt-px shrink-0" aria-hidden />
+      <span>{text}</span>
+    </p>
+  );
+}
+
+function Window({ err }: { err: string | null }) {
+  const w = useData((d) => d.usageWindow);
+  const a = w?.active;
   // ccusage starts its blocks on the hour and ends them 5 hours later, which is not when the limit resets
   // (BACKLOG 17): the session limit's reset time is exact, so it wins when the agent could read it
   const real = sessionReset(useData((d) => d.limits));
-  if (!a)
+  // a window that ended since the last answer says nothing about the current one. The box is as tall as the tiles
+  // that replace it.
+  if (!a || a.end <= Date.now())
     return (
-      <p className="rounded-[8px] border border-line bg-base px-3 py-3 text-[13px] text-muted">
-        {U().noWindow}
+      <p
+        className="min-h-24 rounded-[8px] border border-line bg-base px-3 py-3 text-[13px] text-muted"
+        role="status"
+      >
+        {err ? t.info.failed(err) : w && !a ? U().noWindow : U().windowLoading}
       </p>
     );
   const end = real ?? a.end;
@@ -82,31 +98,38 @@ function Window({ r }: { r: Extract<Report, { ok: true }> }) {
   const elapsed = Math.min(1, Math.max(0, (Date.now() - start) / (end - start)));
   const left = `${Math.floor(leftMin / 60)} ч ${String(leftMin % 60).padStart(2, '0')} мин`;
   return (
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="usage-window">
-      <Tile label={U().inWindow} value={formatTokens(a.tokens)} sub={U().apiPrice(usd(a.costUsd))} />
-      <Tile label={U().resetIn} value={left} sub={real ? U().resetAt(hhmm(end)) : U().resetApprox(hhmm(end))}>
-        <div
-          className="mt-1.5 h-1 overflow-hidden rounded-full bg-hover"
-          role="progressbar"
-          aria-label={U().windowElapsed}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(elapsed * 100)}
+    <>
+      {err && <Problem text={t.info.failed(err)} />}
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="usage-window">
+        <Tile label={U().inWindow} value={formatTokens(a.tokens)} sub={U().apiPrice(usd(a.costUsd))} />
+        <Tile
+          label={U().resetIn}
+          value={left}
+          sub={real ? U().resetAt(hhmm(end)) : U().resetApprox(hhmm(end))}
         >
-          <div className="h-full rounded-full bg-accent" style={{ width: `${elapsed * 100}%` }} />
-        </div>
-      </Tile>
-      <Tile
-        label={U().pace}
-        value={a.tpm ? U().perMin(formatTokens(a.tpm)) : '—'}
-        sub={a.costPerHour ? U().perHour(usd(a.costPerHour)) : undefined}
-      />
-      <Tile
-        label={U().projected}
-        value={a.projectedTokens ? formatTokens(a.projectedTokens) : '—'}
-        sub={a.projectedCostUsd ? U().apiPrice(usd(a.projectedCostUsd)) : undefined}
-      />
-    </div>
+          <div
+            className="mt-1.5 h-1 overflow-hidden rounded-full bg-hover"
+            role="progressbar"
+            aria-label={U().windowElapsed}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(elapsed * 100)}
+          >
+            <div className="h-full rounded-full bg-accent" style={{ width: `${elapsed * 100}%` }} />
+          </div>
+        </Tile>
+        <Tile
+          label={U().pace}
+          value={a.tpm ? U().perMin(formatTokens(a.tpm)) : '—'}
+          sub={a.costPerHour ? U().perHour(usd(a.costPerHour)) : undefined}
+        />
+        <Tile
+          label={U().projected}
+          value={a.projectedTokens ? formatTokens(a.projectedTokens) : '—'}
+          sub={a.projectedCostUsd ? U().apiPrice(usd(a.projectedCostUsd)) : undefined}
+        />
+      </div>
+    </>
   );
 }
 
@@ -212,12 +235,7 @@ function LimitsSection() {
           {t.system.refresh}
         </Button>
       </div>
-      {problem && (
-        <p className="mb-2 flex items-start gap-1.5 text-[12px] leading-snug text-st-waiting" role="status">
-          <TriangleAlert size={13} className="mt-px shrink-0" aria-hidden />
-          <span>{problem}</span>
-        </p>
-      )}
+      {problem && <Problem text={problem} />}
       {list.length > 0 ? (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {list.map((s) => (
@@ -407,32 +425,58 @@ export function UsageReportPane() {
   );
 }
 
+const NO_CCUSAGE = 'ccusage не установлен';
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+// One request at a time, whatever period is chosen meanwhile: the agent has two workers for slow calls, and the
+// first answer of a window can take a minute.
+let windowRun: Promise<string | null> | null = null;
+/** -> what went wrong, or null */
+function loadWindow(maxAge: number): Promise<string | null> {
+  windowRun ??= agent('usage_window', { maxAge })
+    .then((w) => {
+      if (!w.ok) return w.error;
+      useData.getState().setUsageWindow(w);
+      return null;
+    }, errorText)
+    .finally(() => {
+      windowRun = null;
+    });
+  return windowRun;
+}
+
 function CcusageReport() {
   const online = useConn((c) => c.state.kind === 'online');
+  const reports = useData((d) => d.usageReports);
   const [period, setPeriod] = useState<Period>(7);
-  const [r, setR] = useState<Report | null>(null);
+  /** the period on the chart while the chosen one has no answer yet */
+  const [before, setBefore] = useState<Period>(7);
   const [err, setErr] = useState<string | null>(null);
+  const [windowErr, setWindowErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // only the latest request may set the report: switching 30 -> 7 days quickly must not let the slower 30-day
-  // answer arrive last and replace the 7-day chart
+  // only the latest request says whether the screen is busy and what failed
   const seq = useRef(0);
   const load = useCallback(async (days: Period, maxAge: number) => {
     const my = ++seq.current;
     setBusy(true);
-    try {
-      const res = await agent('usage_report', { days, maxAge });
+    const failed = await agent('usage_report', { days, maxAge }).then((res) => {
+      if (!res.ok) return res.error;
+      useData.getState().setUsageReport(res);
+      return null;
+    }, errorText);
+    if (my !== seq.current) return;
+    setErr(failed);
+    if (failed !== NO_CCUSAGE) {
+      const w = await loadWindow(maxAge);
       if (my !== seq.current) return;
-      setR(res);
-      setErr(null);
-    } catch (e) {
-      if (my === seq.current) setErr((e as Error).message);
-    } finally {
-      if (my === seq.current) setBusy(false);
+      setWindowErr(w);
     }
+    setBusy(false);
   }, []);
   useEffect(() => {
     if (online) void load(period, 120);
   }, [online, period, load]);
+  const r = reports[period] ?? reports[before];
 
   const head = (
     <div className="mb-3 flex items-center gap-2">
@@ -448,7 +492,10 @@ function CcusageReport() {
             type="button"
             aria-pressed={period === p}
             className={`rounded-[4px] px-2.5 py-0.5 ${period === p ? 'bg-selected font-medium text-fg' : 'text-muted hover:text-fg'}`}
-            onClick={() => setPeriod(p)}
+            onClick={() => {
+              if (reports[period]) setBefore(period);
+              setPeriod(p);
+            }}
           >
             {U().days(p)}
           </button>
@@ -463,30 +510,39 @@ function CcusageReport() {
     </div>
   );
 
-  if (!r)
-    return (
-      <div className="text-[13px] text-muted" role="status">
-        {err ? t.info.failed(err) : busy ? U().loading : t.info.loading}
-      </div>
-    );
-  if (!r.ok)
+  if (err === NO_CCUSAGE)
     return (
       <div className="space-y-2 text-[13px]">
-        <div>{r.error === 'ccusage не установлен' ? t.system.noCcusage : r.error}</div>
+        <div>{t.system.noCcusage}</div>
         <code className="selectable inline-block rounded-[4px] border border-line bg-base px-2 py-1 font-mono text-[12px]">
           {t.system.ccusageInstall}
         </code>
       </div>
     );
-  const other = U().otherProjects;
   return (
     <div className="space-y-5 text-[13px]" data-testid="usage-report">
       <section>
         <h3 className="mb-2 text-[13px] font-semibold">{t.system.usageWindow}</h3>
-        <Window r={r} />
+        <Window err={windowErr} />
       </section>
+      {!r && (
+        <p className="text-muted" role="status">
+          {err ? t.info.failed(err) : online ? U().loading : t.system.offline}
+        </p>
+      )}
+      {r && <Charts r={r} head={head} err={err} />}
+      <p className="text-[12px] leading-snug text-faint">{U().note}</p>
+    </div>
+  );
+}
+
+function Charts({ r, head, err }: { r: UsageOk; head: React.ReactNode; err: string | null }) {
+  const other = U().otherProjects;
+  return (
+    <>
       <section>
         {head}
+        {err && <Problem text={t.info.failed(err)} />}
         <div className="mb-1 flex items-baseline gap-2">
           <h3 className="text-[13px] font-semibold">{U().byDay}</h3>
           <span className="tnum text-[12px] text-muted">
@@ -528,7 +584,6 @@ function CcusageReport() {
           )}
         </section>
       </div>
-      <p className="text-[12px] leading-snug text-faint">{U().note}</p>
-    </div>
+    </>
   );
 }

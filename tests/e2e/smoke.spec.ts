@@ -79,15 +79,21 @@ test.beforeAll(async () => {
   // a fake ccusage with a week of numbers for the «Расход» charts (the real one reads ~/.claude logs)
   const day = (n: number) => new Date(Date.now() - n * 86400_000).toLocaleDateString('sv-SE');
   const tok = [12, 30, 0, 48, 22, 61, 35].map((m) => m * 1e6);
-  const daily = {
-    daily: tok.map((v, i) => ({
-      period: day(6 - i),
-      totalTokens: v,
-      totalCost: v / 2.5e6,
-      modelBreakdowns: v
-        ? [{ modelName: 'claude-opus-5-5', inputTokens: v * 0.9, outputTokens: v * 0.1, cost: v / 2.5e6 }]
-        : [],
-    })),
+  const rows = tok.map((v, i) => ({
+    date: day(6 - i),
+    totalTokens: v,
+    totalCost: v / 2.5e6,
+    modelBreakdowns: [
+      { modelName: 'claude-opus-5-5', inputTokens: v * 0.9, outputTokens: v * 0.1, cost: v / 2.5e6 },
+    ],
+  }));
+  // two days belong to a folder the app does not know: «Другие»
+  const unknown = (_: unknown, i: number) => i === 1 || i === 4;
+  const claude = {
+    projects: {
+      [fh.alpha.replace(/[^A-Za-z0-9]/g, '-')]: rows.filter((r, i) => r.totalTokens && !unknown(r, i)),
+      '-srv-old': rows.filter(unknown),
+    },
   };
   const now = Date.now();
   const blocks = {
@@ -104,18 +110,12 @@ test.beforeAll(async () => {
       },
     ],
   };
-  const sessions = {
-    session: [
-      { period: '11111111-1111-4111-8111-111111111111', totalTokens: 140e6, totalCost: 56 },
-      { period: 'ffffffff-ffff-4fff-8fff-ffffffffffff', totalTokens: 68e6, totalCost: 27 },
-    ],
-  };
   mkdirSync(join(fh.home, 'fake-ccusage'), { recursive: true });
-  for (const [k, v] of Object.entries({ daily, blocks, session: sessions }))
+  for (const [k, v] of Object.entries({ claude, blocks }))
     writeFileSync(join(fh.home, 'fake-ccusage', `${k}.json`), JSON.stringify(v));
   writeFileSync(
     join(fh.home, '.local', 'bin', 'ccusage'),
-    `#!/bin/sh\necho "$1" >> "$HOME/fake-ccusage/calls"\ncat "$HOME/fake-ccusage/$1.json"\n`,
+    `#!/bin/sh\n[ "$1" = --version ] && echo 'ccusage 1' && exit\necho "$*" >> "$HOME/fake-ccusage/calls"\ncat "$HOME/fake-ccusage/$1.json"\n`,
     {
       mode: 0o755,
     },
@@ -596,6 +596,32 @@ test('main window, sidebar, terminal, overlays, reconnect, restore', async () =>
   await setTheme(win, 'light');
   await win.screenshot({ path: join(SHOTS, '24-usage-light.png') });
   await setTheme(win, 'dark');
+  // a refresh reads only yesterday and today, the closed days are kept
+  const daily = () =>
+    readFileSync(join(fh.home, 'fake-ccusage', 'calls'), 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith('claude daily'));
+  const sinceDay = (n: number) =>
+    new Date(Date.now() - n * 86400_000).toLocaleDateString('sv-SE').replaceAll('-', '');
+  expect(daily()).toHaveLength(1);
+  expect(daily()[0]).toContain(`--since ${sinceDay(6)}`);
+  await usage.getByRole('button', { name: 'Обновить' }).click();
+  await expect.poll(daily).toHaveLength(2);
+  expect(daily()[1]).toContain(`--since ${sinceDay(1)}`);
+  await expect(usage).toContainText('всего 208.0M');
+  // ccusage stops working: the reason is shown, the last numbers stay, also when the screen is opened again
+  const bin = join(fh.home, '.local', 'bin', 'ccusage');
+  const works = readFileSync(bin, 'utf8');
+  writeFileSync(bin, "#!/bin/sh\necho 'no space left' >&2\nexit 1\n");
+  await usage.getByRole('button', { name: 'Обновить' }).click();
+  await expect(usage.getByRole('status').first()).toContainText(
+    'Не удалось загрузить: ccusage: no space left.',
+  );
+  await expect(usage).toContainText('всего 208.0M');
+  await win.screenshot({ path: join(ROOT, 'test-results', 'usage-failed.png') });
+  writeFileSync(bin, works);
+  await usage.getByRole('button', { name: 'Обновить' }).click();
+  await expect(usage.getByRole('status')).toHaveCount(0);
   // the token stops working: the reason is shown, the last limits stay with their time
   limitsStatus = 401;
   await lim.getByRole('button', { name: 'Обновить' }).click();

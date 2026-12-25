@@ -44,9 +44,9 @@ private val REPLAYED = listOf("hello", "active_changed", "projects_changed", "sy
 
 /** methodTimeout in src/shared/protocol.ts */
 fun methodTimeout(m: String): Long = when (m) {
-    "doctor", "usage" -> 60_000
-    "list_projects", "project_preview", "create_project", "system", "worktree_create", "usage_report",
-    "worktree_remove" -> 30_000
+    "doctor", "usage", "usage_report" -> 60_000
+    "usage_window" -> 120_000
+    "list_projects", "project_preview", "create_project", "system", "worktree_create", "worktree_remove" -> 30_000
     else -> 10_000
 }
 

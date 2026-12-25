@@ -37,6 +37,8 @@ const base: DataState = {
   system: null,
   doctor: null,
   usage: null,
+  usageReports: {},
+  usageWindow: null,
   limits: null,
   limitsBy: {},
   accounts: null,
