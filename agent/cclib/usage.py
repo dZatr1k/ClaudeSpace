@@ -1,6 +1,8 @@
 """ccusage: the current 5-hour window and usage by day, project and model.
 
-ccusage reads transcripts, gigabytes of them. What cannot change any more is read once (daily_by_folder, window)."""
+ccusage reads transcripts, gigabytes of them. What cannot change any more is read once (daily_by_folder, window).
+It runs without --offline: it downloads the public price list, because the one built into it lacks newer models and
+counts them as free. Without a network it falls back to the built-in list by itself."""
 import collections
 import contextlib
 import datetime
@@ -178,7 +180,7 @@ def _window_again(exe, start, now):
     The shorter history could still split into other blocks, so only an answer with the same start is taken."""
     try:
         with _recent_transcripts(start / 1000) as config:
-            a = _active_block(json.loads(_run([exe, 'blocks', '--active', '--json', '--offline'], 40, config)), now)
+            a = _active_block(json.loads(_run([exe, 'blocks', '--active', '--json'], 40, config)), now)
     except (OSError, RuntimeError, ValueError, TypeError, AttributeError):
         return None
     return a if a and a['start'] == start else None
@@ -200,7 +202,7 @@ def window(max_age=120):
         try:
             a = _window_again(exe, known['start'], now) if known.get('end', 0) > at else None
             if not a:
-                a = _active_block(json.loads(_run([exe, 'blocks', '--active', '--json', '--offline'],
+                a = _active_block(json.loads(_run([exe, 'blocks', '--active', '--json'],
                                                   WINDOW_TIMEOUT)), now)
         except RuntimeError as e:
             return {'ok': False, 'error': str(e), 'at': at}
@@ -214,6 +216,7 @@ def window(max_age=120):
 # ------------------------------------------------------------------ usage by day and transcript folder
 REPORT_DAYS = (7, 14, 30)
 TOP_PROJECTS = 8
+PRICE_RETRY = 6 * 3600     # how often kept days are read again for the price of a model that had none
 _days_lock = threading.Lock()
 
 
@@ -226,10 +229,10 @@ def _days_file():
 
 
 def _days_key(exe):
-    """What the kept days depend on: prices and rules of this ccusage version, and the time zone that cuts days.
-    None = the version could not be read."""
+    """What the kept days depend on: the rules of this ccusage version, where prices come from (0.7.25 kept days with
+    the built-in ones) and the time zone that cuts days. None = the version could not be read."""
     try:
-        return f'{_run([exe, "--version"]).strip()} {time.timezone} {time.tzname[0]}'
+        return f'{_run([exe, "--version"]).strip()} online {time.timezone} {time.tzname[0]}'
     except RuntimeError:
         return None
 
@@ -251,31 +254,44 @@ def _parse_daily(data):
     return out
 
 
+def _unpriced(folders):
+    return any(tok and not cost for f in folders.values() for tok, cost in f['m'].values())
+
+
+def _tokens(folders):
+    return sum(f['t'] for f in folders.values())
+
+
 def daily_by_folder(exe, days, now):
     """_parse_daily for the last `days` days, all of them present, oldest first.
 
     Days before yesterday do not change any more. They are read once and kept in usage-days.json, so ccusage gets
     `--since` yesterday and skips the files that were not written since. The kept days outlive deleted transcripts.
+    A day with a model that had no price yet (no network, a new model) is read again every PRICE_RETRY.
     Raises RuntimeError / ValueError."""
     wanted = [_day(now, i) for i in range(days - 1, -1, -1)]
     closed = wanted[:-2]
     with _days_lock:
         key = _days_key(exe)
         saved = _cached(_days_file()) or {}
-        kept = saved.get('days') or {}
+        kept, read = saved.get('days') or {}, saved.get('read') or {}
         if key and saved.get('key') != key:
-            kept = {}
-        missing = [d for d in closed if d not in kept]
+            kept, read = {}, {}
+        missing = [d for d in closed if d not in kept
+                   or _unpriced(kept[d]) and not 0 <= now - read.get(d, 0) < PRICE_RETRY]
         since = missing[0] if missing else wanted[-2]
         fresh = _parse_daily(json.loads(_run([exe, 'claude', 'daily', '--instances', '--breakdown', '--json',
-                                              '--offline', '--since', since.replace('-', '')], 55)))
+                                              '--since', since.replace('-', '')], 55)))
         if missing:
-            for d in closed:
-                if d >= since:
-                    kept.setdefault(d, fresh.get(d, {}))
+            for d in missing:
+                again = fresh.get(d, {})
+                if d not in kept or _tokens(again) >= _tokens(kept[d]):     # less = transcripts were deleted
+                    kept[d] = again
+                read[d] = int(now)
             oldest = _day(now, max(REPORT_DAYS))
             _store(_days_file(), {'ok': True, 'key': key or saved.get('key'),
-                                  'days': {d: v for d, v in sorted(kept.items()) if d >= oldest}})
+                                  'days': {d: v for d, v in sorted(kept.items()) if d >= oldest},
+                                  'read': {d: v for d, v in sorted(read.items()) if d >= oldest}})
     return {d: kept[d] if d in closed else fresh.get(d, {}) for d in wanted}
 
 

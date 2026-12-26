@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.26
+Agent:
+- Usage in dollars no longer counts new models as free. ccusage ran with `--offline`, on the price list built into it,
+  which has no Opus 5.6. Now it downloads the current list, and without a network uses the built-in one as before.
+  The kept days are read once more with the new prices, and a day with a model that had no price is tried again every
+  6 hours.
+
 ## 0.7.25
 App:
 - «Расход» opens at once with the last numbers and refreshes them. The charts do not wait for the 5-hour window, and

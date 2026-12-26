@@ -97,6 +97,7 @@ class Fake:
             if self.version is None:
                 raise RuntimeError('ccusage не ответил')
             return self.version
+        assert '--offline' not in cmd, 'the built-in price list lacks newer models'
         if cmd[1] == 'claude':
             since = cmd[-1]
             self.calls.append(('daily', since))
@@ -169,6 +170,21 @@ class DaysTest(CacheCase):
         self.assertEqual(usage.report(7, [], max_age=0)['totalCostUsd'], 0)
         self.cc.version = 'ccusage 2'       # knows the price of a new model
         self.assertEqual(usage.report(7, [], max_age=0)['totalCostUsd'], 7)
+
+    def test_a_day_without_a_price_is_read_again_later(self):
+        cost = lambda: usage.report(7, [], max_age=0)['totalCostUsd']  # noqa: E731
+        self.cc.rows = {'-a': [row(day(5), 10, cost=1), row(day(4), 100, cost=0), row(day(3), 100, cost=0)]}
+        self.assertEqual(cost(), 1)
+        # the price is known now, but the transcripts of one day are partly deleted
+        self.cc.rows = {'-a': [row(day(5), 10, cost=9), row(day(4), 100, cost=7), row(day(3), 60, cost=4)]}
+        self.now += 3600
+        self.assertEqual(cost(), 1)
+        self.assertEqual(self.cc.calls[-1], ('daily', '20261113'))
+        self.now += usage.PRICE_RETRY
+        self.assertEqual(cost(), 8)     # a day that had its price keeps it, no tokens are lost
+        self.assertEqual(self.cc.calls[-1], ('daily', '20261110'))
+        self.assertEqual(self.tokens()[day(3)], 100)
+        self.assertEqual(self.cc.calls[-1], ('daily', '20261113'))
 
     def test_a_moved_project_keeps_its_days(self):
         self.cc.rows = {'-a': [row(day(4), 100)], '-b': [row(day(4), 5)]}
